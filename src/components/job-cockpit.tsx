@@ -14,6 +14,7 @@ type Payload = {
     version: number;
     status: string;
     paymentStatus: string;
+    assignmentId?: string;
     paidMinor?: number;
     refundsMinor?: number;
     chargebackMinor?: number;
@@ -95,11 +96,13 @@ function ActionForm({
   title,
   submit,
   done,
+  disabled = false,
   children,
 }: {
   title: string;
   submit: (form: FormData) => Promise<unknown>;
   done: () => Promise<void>;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -124,7 +127,7 @@ function ActionForm({
       }}
     >
       {children}
-      <button className="btn btn-primary" disabled={busy}>
+      <button className="btn btn-primary" disabled={busy || disabled}>
         {busy ? "Saving…" : title}
       </button>
       {error && (
@@ -152,13 +155,18 @@ function AssetLinks({ ids, label }: { ids: string[]; label: string }) {
     </div>
   );
 }
-export function JobCockpit({ id }: { id: string }) {
+export function JobCockpit({
+  id,
+  initialTab = "Summary",
+}: {
+  id: string;
+  initialTab?: "Dispatch" | "Summary";
+}) {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("Summary");
+  const [tab, setTab] = useState<string>(initialTab);
   const [driverId, setDriverId] = useState("");
   const [facilityId, setFacilityId] = useState("");
-  const [wasteType, setWasteType] = useState("mixed");
   const [payoutAction, setPayoutAction] = useState("approve");
   const [transferNote, setTransferNote] = useState<string[]>([]);
   async function load() {
@@ -175,11 +183,22 @@ export function JobCockpit({ id }: { id: string }) {
   }, [id]);
   if (!data)
     return error ? (
-      <p role="alert">{error}</p>
+      <p role="alert" className="field-error">{error}</p>
     ) : (
       <AdminSkeleton variant="details" label="Loading collection" />
     );
   const job = data.booking;
+  const canPlan =
+    data.permissions.dispatch &&
+    !job.assignmentId &&
+    ["pending_payment", "confirmed"].includes(job.status);
+  const canOffer =
+    canPlan &&
+    job.status === "confirmed" &&
+    job.paymentStatus === "paid" &&
+    !!job.scheduledAt &&
+    !job.refundsMinor &&
+    !job.chargebackMinor;
   const post = (body: unknown) => api(`/api/operations/jobs/${id}`, body);
   return (
     <div className="platform-stack">
@@ -217,7 +236,7 @@ export function JobCockpit({ id }: { id: string }) {
             key={name}
             onClick={() => setTab(name)}
           >
-            {name}
+            {name === "Dispatch" ? "Assign driver" : name}
           </button>
         ))}
       </div>
@@ -364,165 +383,183 @@ export function JobCockpit({ id }: { id: string }) {
         )}
         {tab === "Dispatch" && (
           <>
-            <h2>Dispatch planning</h2>
+            <h2>Assign driver</h2>
             <p>
-              Only paid, unassigned jobs can receive offers. Coverage, hours,
-              in-date checks, waste type and vehicle capacity are checked again
-              on acceptance.
+              Send an offer to an eligible driver. The job is assigned when the
+              driver accepts.
             </p>
-            {data.permissions.dispatch && (
-              <>
-                <ActionForm
-                  key={`plan:${job.version}`}
-                  title="Save load requirements"
-                  done={load}
-                  submit={(form) =>
-                    post({
-                      action: "plan",
-                      version: job.version ?? 0,
-                      expectedWeightKg: Number(form.get("weight")),
-                      expectedVolumeM3: Number(form.get("volume")),
-                      wasteType,
-                      note: String(form.get("note")),
-                    })
-                  }
-                >
-                  <div className="platform-form-grid">
-                    <label>
-                      Expected weight (kg)
-                      <input
-                        className="input"
-                        type="number"
-                        min="1"
-                        name="weight"
-                        required
-                        defaultValue={job.expectedWeightKg}
-                      />
-                    </label>
-                    <label>
-                      Expected volume (m³)
-                      <input
-                        className="input"
-                        type="number"
-                        step="0.1"
-                        min="0.1"
-                        name="volume"
-                        required
-                        defaultValue={job.expectedVolumeM3}
-                      />
-                    </label>
-                    <label>
-                      Waste type
-                      <Select
-                        value={wasteType}
-                        onValueChange={setWasteType}
-                        options={[
-                          "mixed",
-                          "furniture",
-                          "garden",
-                          "construction",
-                          "appliances",
-                        ].map((value) => ({ value, label: value }))}
-                      />
-                    </label>
-                    <label>
-                      Planning notes
-                      <input
-                        className="input"
-                        name="note"
-                        minLength={3}
-                        required
-                        defaultValue={job.notes}
-                      />
-                    </label>
-                  </div>
-                </ActionForm>
-                <ActionForm
-                  title="Send driver offer"
-                  done={load}
-                  submit={(form) =>
-                    post({
-                      action: "offer",
-                      driverId,
-                      facilityId,
-                      driverMinor: moneyInput(form.get("driver")),
-                      disposalMinor: moneyInput(form.get("disposal")),
-                      processorMinor: moneyInput(form.get("processor")),
-                      contingencyMinor: moneyInput(form.get("contingency")),
-                      passThroughMinor: moneyInput(form.get("passThrough")),
-                      minutes: Number(form.get("minutes")),
-                    })
-                  }
-                >
-                  <h3>Offer & forecast economics</h3>
+            {data.permissions.dispatch && !canOffer && (
+              <p>
+                Offers are available for paid, scheduled collections awaiting
+                a driver.
+              </p>
+            )}
+            {canPlan && (
+              <ActionForm
+                key={`plan:${job.version}`}
+                title="Save load requirements"
+                done={load}
+                submit={(form) =>
+                  post({
+                    action: "plan",
+                    version: job.version ?? 0,
+                    expectedWeightKg: Number(form.get("weight")),
+                    expectedVolumeM3: Number(form.get("volume")),
+                    wasteType: form.get("wasteType"),
+                    note: String(form.get("note")),
+                  })
+                }
+              >
+                <div className="platform-form-grid">
                   <label>
-                    Eligible available driver
-                    <Select
-                      value={driverId}
-                      onValueChange={setDriverId}
-                      placeholder="Choose eligible driver"
-                      options={data.candidates.map((driver) => ({
-                        value: driver.userId,
-                        label: `${driver.name} · ${driver.capacityM3} m³ / ${driver.capacityKg} kg`,
-                      }))}
+                    Expected weight (kg)
+                    <input
+                      className="input"
+                      type="number"
+                      min="1"
+                      name="weight"
+                      required
+                      defaultValue={job.expectedWeightKg}
                     />
                   </label>
-                  {!data.candidates.length && (
-                    <p>
-                      No suitable online drivers. Save the job requirements and
-                      confirm current driver checks/availability.
-                    </p>
-                  )}
                   <label>
-                    Receiving facility
-                    <Select
-                      value={facilityId}
-                      onValueChange={setFacilityId}
-                      placeholder="Choose approved facility"
-                      options={data.facilities.map((facility) => ({
-                        value: facility._id,
-                        label: facility.name,
-                      }))}
+                    Expected volume (m³)
+                    <input
+                      className="input"
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      name="volume"
+                      required
+                      defaultValue={job.expectedVolumeM3}
                     />
                   </label>
-                  <div className="platform-form-grid">
-                    {[
-                      [
-                        "driver",
-                        "Fixed driver offer (£), or 0 for approved percentage policy",
-                      ],
-                      ["disposal", "Forecast disposal (£)"],
-                      ["processor", "Processor/direct admin cost (£)"],
-                      ["contingency", "Contingency (£)"],
-                      ["passThrough", "Excluded pass-through charges (£)"],
-                    ].map(([name, label]) => (
-                      <label key={name}>
-                        {label}
-                        <input
-                          className="input"
-                          name={name}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          required
-                        />
-                      </label>
-                    ))}
-                    <label>
-                      Offer expiry (minutes)
+                  <label>
+                    Waste type
+                    <select
+                      className="input"
+                      name="wasteType"
+                      defaultValue={job.wasteType ?? "mixed"}
+                    >
+                      {[
+                        "mixed",
+                        "furniture",
+                        "garden",
+                        "construction",
+                        "appliances",
+                      ].map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Planning notes
+                    <input
+                      className="input"
+                      name="note"
+                      minLength={3}
+                      required
+                      defaultValue={job.notes}
+                    />
+                  </label>
+                </div>
+              </ActionForm>
+            )}
+            {canOffer && (
+              <ActionForm
+                title="Send driver offer"
+                done={load}
+                disabled={
+                  !data.candidates.some((driver) => driver.userId === driverId) ||
+                  !data.facilities.some((facility) => facility._id === facilityId)
+                }
+                submit={(form) =>
+                  post({
+                    action: "offer",
+                    driverId,
+                    facilityId,
+                    driverMinor: moneyInput(form.get("driver")),
+                    disposalMinor: moneyInput(form.get("disposal")),
+                    processorMinor: moneyInput(form.get("processor")),
+                    contingencyMinor: moneyInput(form.get("contingency")),
+                    passThroughMinor: moneyInput(form.get("passThrough")),
+                    minutes: Number(form.get("minutes")),
+                  })
+                }
+              >
+                <h3>Offer & forecast economics</h3>
+                <label>
+                  Eligible available driver
+                  <Select
+                    value={driverId}
+                    disabled={!data.candidates.length}
+                    onValueChange={setDriverId}
+                    placeholder="Choose eligible driver"
+                    options={data.candidates.map((driver) => ({
+                      value: driver.userId,
+                      label: `${driver.name} · ${driver.capacityM3} m³ / ${driver.capacityKg} kg`,
+                    }))}
+                  />
+                </label>
+                {!data.candidates.length && (
+                  <p>
+                    No suitable online drivers. Save the job requirements and
+                    confirm current driver checks/availability.
+                  </p>
+                )}
+                <label>
+                  Receiving facility
+                  <Select
+                    value={facilityId}
+                    disabled={!data.facilities.length}
+                    onValueChange={setFacilityId}
+                    placeholder="Choose approved facility"
+                    options={data.facilities.map((facility) => ({
+                      value: facility._id,
+                      label: facility.name,
+                    }))}
+                  />
+                </label>
+                {!data.facilities.length && (
+                  <p>No approved receiving facilities are available.</p>
+                )}
+                <div className="platform-form-grid">
+                  {[
+                    [
+                      "driver",
+                      "Fixed driver offer (£), or 0 for approved percentage policy",
+                    ],
+                    ["disposal", "Forecast disposal (£)"],
+                    ["processor", "Processor/direct admin cost (£)"],
+                    ["contingency", "Contingency (£)"],
+                    ["passThrough", "Excluded pass-through charges (£)"],
+                  ].map(([name, label]) => (
+                    <label key={name}>
+                      {label}
                       <input
                         className="input"
-                        name="minutes"
+                        name={name}
                         type="number"
-                        min="5"
-                        max="120"
-                        defaultValue="30"
+                        min="0"
+                        step="0.01"
                         required
                       />
                     </label>
-                  </div>
-                </ActionForm>
-              </>
+                  ))}
+                  <label>
+                    Offer expiry (minutes)
+                    <input
+                      className="input"
+                      name="minutes"
+                      type="number"
+                      min="5"
+                      max="120"
+                      defaultValue="30"
+                      required
+                    />
+                  </label>
+                </div>
+              </ActionForm>
             )}
             <h3 className="mt-6">Assignment history</h3>
             {data.assignments.map((assignment) => (

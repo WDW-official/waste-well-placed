@@ -10,6 +10,7 @@ import { SignJWT } from "jose";
 import {
   User,
   Booking,
+  Quote,
   Organization,
   Zone,
   Slot,
@@ -93,6 +94,12 @@ async function main() {
       paymentStatus: "paid",
       price: { totalMinor: 12000, vatMinor: 2000 },
       scheduledAt: new Date(Date.now() + 86400_000),
+    });
+    await Quote.create({
+      reference: "UI-TEST-QUOTE",
+      kind: "photo",
+      status: "awaiting_customer",
+      totalMinor: 13800,
     });
     const zone = await Zone.create({
       name: "UI modal area",
@@ -202,6 +209,7 @@ async function main() {
       },
       { path: "/work-with-us", role: "public", userId: "" },
       { path: "/driver/login", role: "public", userId: "" },
+      { path: "/driver/apply", role: "public", userId: "" },
       { path: "/driver/apply", role: "driver", userId: String(driver._id) },
       { path: "/driver", role: "driver", userId: String(driver._id) },
       { path: "/admin/jobs", role: "superadmin", userId: String(owner._id) },
@@ -428,6 +436,38 @@ async function main() {
             .waitFor();
         }
         await page.waitForTimeout(500);
+        if (scenario.path === "/") {
+          const banner = page.locator(".closing-panel");
+          const headline = banner.getByRole("heading", {
+            name: "A fresh start looks good on you.",
+          });
+          const booking = banner.getByRole("link", {
+            name: "Book your collection",
+          });
+          await headline.scrollIntoViewIfNeeded();
+          await booking.waitFor();
+          if ((await booking.getAttribute("href")) !== "/book")
+            throw Error("Homepage banner must link to the booking flow");
+          await banner.screenshot({ path: resolve(output, `${width}-homepage-banner.png`) });
+        }
+        if (scenario.path === "/driver/apply" && !scenario.userId) {
+          const form = page.locator(".driver-start-card");
+          await form.locator('input[name="licenceAnswer"][value="yes"]').check();
+          await form.locator('input[name="vanAnswer"][value="yes"]').check();
+          await form.locator("button.btn-primary").click();
+          await page.waitForFunction(() => {
+            const fields = document.querySelectorAll(
+              '.driver-start-card [name="vehicleMakeModel"], .driver-start-card [name="vanSize"]',
+            );
+            return fields.length === 2 && Array.from(fields).every(
+              (field) => getComputedStyle(field).borderTopColor === "rgb(180, 35, 24)",
+            );
+          });
+          await form.getByText("Choose your van size.", { exact: true }).waitFor();
+          await form.locator('[name="vanSize"]').selectOption("Medium van");
+          await form.getByText("Choose your van size.", { exact: true })
+            .waitFor({ state: "hidden" });
+        }
         if (["/login", "/register", "/driver/login"].includes(scenario.path)) {
           const form = page.locator("form.access-card");
           const password = form.locator('input[type="password"]');
@@ -1052,6 +1092,13 @@ async function main() {
             .click();
         }
         if (width === 1440 && scenario.path === "/admin") {
+          const photoQuotes = page.locator('.admin-overview-metric[href="/admin/quotes"]');
+          await photoQuotes.click();
+          await page.getByText("Quote: £138.00", { exact: true }).waitFor();
+          await page.goBack();
+          await photoQuotes.getByText("£138.00 in open quotes", { exact: true }).waitFor();
+          if ((await photoQuotes.locator("strong").innerText()) !== "1")
+            throw Error("Overview must count a priced photo quote awaiting the customer");
           await page
             .locator('.admin-overview-metric[href="/admin/drivers"]')
             .click();
@@ -1076,6 +1123,11 @@ async function main() {
             throw Error(
               "Evidence card did not apply the collection status filter",
             );
+        }
+        if (width === 1440 && scenario.path === "/admin/jobs") {
+          await page.getByRole("link", { name: "Assign driver", exact: true }).click();
+          await page.getByRole("tab", { name: "Assign driver", selected: true }).waitFor();
+          await page.getByRole("button", { name: "Send driver offer" }).waitFor();
         }
         if (width === 1440 && scenario.path === "/admin/settings") {
           const scrolled = await page.evaluate(() => {

@@ -150,6 +150,7 @@ export function DriverApplicationForm({
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [validationAttempted, setValidationAttempted] = useState(false);
   const [message, setMessage] = useState("");
   async function load() {
     try {
@@ -314,7 +315,8 @@ export function DriverApplicationForm({
     );
   return (
     <form
-      className="platform-card platform-form"
+      className={`platform-card platform-form${validationAttempted ? " driver-validation-attempted" : ""}`}
+      onInvalidCapture={() => setValidationAttempted(true)}
       onSubmit={(event) => {
         event.preventDefault();
         if (step === 1 && values.hasFullUkLicence !== "true") {
@@ -326,6 +328,7 @@ export function DriverApplicationForm({
           return;
         }
         setError("");
+        setValidationAttempted(false);
         if (step < stages.length - 1) setStep(step + 1);
         else void save("submit");
       }}
@@ -371,7 +374,7 @@ export function DriverApplicationForm({
             ))}
           </div>
           {step === 1 && values.hasFullUkLicence === "false" && (
-            <p className="platform-notice" role="status">
+            <p className="field-error" role="status">
               You’re not eligible to apply without a full UK driving licence.
             </p>
           )}
@@ -404,6 +407,9 @@ export function DriverApplicationForm({
                 setValues({ ...values, [field.key]: event.target.value })
               }
             />
+            {step === 2 && (
+              <span className="field-error driver-field-error">Complete this vehicle detail.</span>
+            )}
             {field.help && <small>{field.help}</small>}
           </label>
         ))}
@@ -531,7 +537,11 @@ export function DriverApplicationForm({
           <button
             type="button"
             className="btn btn-outline"
-            onClick={() => setStep(step - 1)}
+            onClick={() => {
+              setValidationAttempted(false);
+              setError("");
+              setStep(step - 1);
+            }}
           >
             Previous
           </button>
@@ -549,7 +559,7 @@ export function DriverApplicationForm({
           disabled={
             busy ||
             !application ||
-            (step === 1 && values.hasFullUkLicence !== "true")
+            (step === 1 && values.hasFullUkLicence === "false")
           }
         >
           {busy

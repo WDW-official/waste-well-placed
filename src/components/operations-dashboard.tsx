@@ -58,6 +58,8 @@ type Row = {
   attempts?: number;
   href?: string;
   paymentStatus?: string;
+  refundsMinor?: number;
+  chargebackMinor?: number;
   scheduledAt?: string;
   createdAt?: string;
   submittedAt?: string;
@@ -86,6 +88,7 @@ export function OperationsDashboard({
   const initialStatus = searchParams.get("status") ?? "";
   const [rows, setRows] = useState<Row[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [canDispatch, setCanDispatch] = useState(false);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState("");
@@ -94,11 +97,16 @@ export function OperationsDashboard({
     setLoading(true);
     setError("");
     try {
-      const data = await api<{ rows: Row[]; counts: Record<string, number> }>(
+      const data = await api<{
+        rows: Row[];
+        counts: Record<string, number>;
+        canDispatch: boolean;
+      }>(
         `/api/operations?view=${view}&q=${encodeURIComponent(q)}&status=${encodeURIComponent(statusFilter)}`,
       );
       setRows(data.rows);
       setCounts(data.counts);
+      setCanDispatch(data.canDispatch);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Unable to load");
     } finally {
@@ -141,6 +149,11 @@ export function OperationsDashboard({
                 <strong className="admin-metric-value">
                   {counts[key] ?? 0}
                 </strong>
+                {key === "quotes" && (
+                  <span className="admin-metric-quote-total">
+                    {gbp(counts.openQuoteTotalMinor ?? 0)} in open quotes
+                  </span>
+                )}
                 <div className="admin-metric-action">
                   <span>{action}</span>
                   <ArrowUpRight size={17} aria-hidden="true" />
@@ -186,6 +199,15 @@ export function OperationsDashboard({
         {!loading &&
           rows.map((row) => {
             const href = link(row);
+            const canAssign =
+              view === "jobs" &&
+              canDispatch &&
+              row.status === "confirmed" &&
+              row.paymentStatus === "paid" &&
+              !!row.scheduledAt &&
+              !row.assignmentId &&
+              !row.refundsMinor &&
+              !row.chargebackMinor;
             return (
               <article className="platform-card" key={row._id}>
                 <div className="platform-card-heading">
@@ -266,9 +288,19 @@ export function OperationsDashboard({
                   </p>
                 )}
                 {href && (
-                  <Link className="btn btn-outline mt-4" href={href}>
-                    Open record →
-                  </Link>
+                  <div className="platform-actions">
+                    <Link className="btn btn-outline" href={href}>
+                      Open record →
+                    </Link>
+                    {canAssign && (
+                      <Link
+                        className="btn btn-primary"
+                        href={`${href}?tab=dispatch`}
+                      >
+                        Assign driver
+                      </Link>
+                    )}
+                  </div>
                 )}
               </article>
             );

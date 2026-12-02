@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/operations/client";
-import { Select } from "@/components/select";
 import { DriverEmailAccess } from "./driver-email-access";
 
 export function DriverAccess({ register = false }: { register?: boolean }) {
@@ -14,14 +13,17 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [licence, setLicence] = useState("");
   const [ownsVan, setOwnsVan] = useState("");
-  const [vanSize, setVanSize] = useState("");
+  const [validationAttempted, setValidationAttempted] = useState(false);
   return (
     <div className={register ? "platform-stack" : "access-driver-stack"}>
       <form
         className={
           register
-            ? "platform-card platform-form max-w-lg driver-start-card"
+            ? `platform-card platform-form max-w-lg driver-start-card${validationAttempted ? " driver-validation-attempted" : ""}`
             : "access-card access-form access-driver-form"
+        }
+        onInvalidCapture={
+          register ? () => setValidationAttempted(true) : undefined
         }
         onSubmit={async (event) => {
           event.preventDefault();
@@ -36,7 +38,6 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                 ? {
                     hasFullUkLicence: licence === "yes",
                     ownsVan: ownsVan === "yes",
-                    ...(ownsVan === "yes" ? { vanSize } : {}),
                   }
                 : {}),
             });
@@ -92,7 +93,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
               </div>
             </fieldset>
             {licence === "no" && (
-              <p className="platform-notice" role="status">
+              <p className="field-error" role="status">
                 You’re not eligible to apply without a full UK driving licence.
               </p>
             )}
@@ -173,30 +174,33 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                         name="vehicleMakeModel"
                         required
                         minLength={2}
+                        pattern=".*\S.*"
                         maxLength={100}
                         placeholder="Make and model, e.g. Ford Transit"
                       />
+                      <span className="field-error driver-field-error">
+                        Enter your van’s make and model.
+                      </span>
                     </label>
                     <label>
                       What size is your van?
-                      <Select
-                        value={vanSize}
-                        onValueChange={setVanSize}
-                        options={[
-                          {
-                            value: "",
-                            label: "Choose van size",
-                            disabled: true,
-                          },
-                          ...[
-                            "Small van",
-                            "Medium van",
-                            "Large van",
-                            "Luton van",
-                            "Other",
-                          ].map((value) => ({ value, label: value })),
-                        ]}
-                      />
+                      <select className="input" name="vanSize" defaultValue="" required>
+                        <option value="" disabled>
+                          Choose van size
+                        </option>
+                        {[
+                          "Small van",
+                          "Medium van",
+                          "Large van",
+                          "Luton van",
+                          "Other",
+                        ].map((size) => (
+                          <option key={size}>{size}</option>
+                        ))}
+                      </select>
+                      <span className="field-error driver-field-error">
+                        Choose your van size.
+                      </span>
                     </label>
                   </>
                 )}
@@ -260,10 +264,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
             )}
             <button
               className={register ? "btn btn-primary" : "btn access-submit"}
-              disabled={
-                busy ||
-                (register && (!ownsVan || (ownsVan === "yes" && !vanSize)))
-              }
+              disabled={busy}
             >
               {busy
                 ? "Please wait…"

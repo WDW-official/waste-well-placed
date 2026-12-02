@@ -475,21 +475,19 @@ export default function Home() {
       </section>
       <section className="closing-section">
         <div className="container closing-panel">
-          <span className="eyebrow">MAKE ROOM FOR WHAT MATTERS</span>
-          <h2>
-            A fresh start
-            <br />
-            looks good on you<span>.</span>
-          </h2>
-          <p>Start with your postcode. We’ll take it from there.</p>
-          <Link href="/book" className="btn btn-primary">
-            Book your collection <ArrowRight size={20} />
-          </Link>
-          <p className="mt-5 text-sm">
-            <Link href="/work-with-us" className="underline">
-              Have a suitable vehicle? Apply to drive with us.
+          <div className="closing-headline">
+            <span className="eyebrow">MAKE ROOM FOR WHAT MATTERS</span>
+            <h2>A fresh start looks good on you<span>.</span></h2>
+          </div>
+          <div className="closing-booking">
+            <p>Start with your postcode. We’ll take it from there.</p>
+            <Link href="/book" className="btn btn-primary">
+              Book your collection <ArrowRight size={20} aria-hidden="true" />
             </Link>
-          </p>
+          </div>
+          <Link href="/work-with-us" className="closing-driver-link">
+            Have a suitable vehicle? Apply to drive with us.
+          </Link>
           <Recycle className="closing-mark" aria-hidden="true" />
         </div>
       </section>

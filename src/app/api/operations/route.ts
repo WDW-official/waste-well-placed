@@ -107,14 +107,31 @@ export async function GET(req: Request) {
         .lean();
     if (view === "enquiries")
       rows = await Enquiry.find().sort({ createdAt: -1 }).limit(100).lean();
-    const counts = permitted(user.role, "operations")
+    const canDispatch = permitted(user.role, "operations");
+    const [openQuotes] = canDispatch
+      ? await Quote.aggregate<{ count: number; totalMinor: number }>([
+          {
+            $match: { status: { $in: ["new", "reviewing", "awaiting_customer"] } },
+          },
+          {
+            $group: {
+              _id: null,
+              count: { $sum: 1 },
+              totalMinor: { $sum: "$totalMinor" },
+            },
+          },
+        ])
+      : [];
+    const counts = canDispatch
       ? {
-          quotes: await Quote.countDocuments({
-            status: { $in: ["new", "reviewing"] },
-          }),
+          quotes: openQuotes?.count ?? 0,
+          openQuoteTotalMinor: openQuotes?.totalMinor ?? 0,
           unassigned: await Booking.countDocuments({
             paymentStatus: "paid",
             status: "confirmed",
+            scheduledAt: { $type: "date" },
+            refundsMinor: { $in: [0, null] },
+            chargebackMinor: { $in: [0, null] },
             assignmentId: { $exists: false },
           }),
           active: await Assignment.countDocuments({ live: true }),
@@ -142,7 +159,7 @@ export async function GET(req: Request) {
           }),
         }
       : {};
-    return ok({ rows, counts });
+    return ok({ rows, counts, canDispatch });
   } catch (error) {
     return errorResponse(error);
   }
