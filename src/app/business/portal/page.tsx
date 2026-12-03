@@ -1,5 +1,9 @@
 import { PageTitle } from "@/components/page-title";
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/business/portal");
+
 export default function Portal() {
   return (
     <>

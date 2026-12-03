@@ -1,8 +1,12 @@
-export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { PageTitle } from "@/components/page-title";
 import { connectDB } from "@/lib/db";
 import { Post } from "@/lib/models";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/blog");
+export const dynamic = "force-dynamic";
+
 export default async function Blog() {
   let posts: { slug: string; title: string; excerpt: string }[] = [];
   try {

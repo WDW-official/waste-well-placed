@@ -1,29 +1,35 @@
 import type { MetadataRoute } from "next";
 import { SERVICES } from "@/lib/constants";
-export default function sitemap(): MetadataRoute.Sitemap {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  return [
-    ...[
-      "",
-      "services",
-      "how-it-works",
-      "areas",
-      "business",
-      "work-with-us",
-      "about",
-      "contact",
-      "faq",
-      "reviews",
-      "blog",
-      "privacy",
-      "terms",
-    ].map((s) => ({
-      url: `${base}/${s}`,
-      changeFrequency: "monthly" as const,
-    })),
-    ...SERVICES.map((s) => ({
-      url: `${base}/services/${s.slug}`,
-      changeFrequency: "monthly" as const,
-    })),
+import { connectDB } from "@/lib/db";
+import { Post } from "@/lib/models";
+import { publicPages, siteOrigin } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const paths = [
+    ...Object.keys(publicPages),
+    ...SERVICES.map(({ slug }) => `/services/${slug}`),
   ];
+  const entries: MetadataRoute.Sitemap = paths.map((path) => ({
+    url: new URL(path, siteOrigin).href,
+  }));
+
+  try {
+    await connectDB();
+    const posts = await Post.find({ published: true })
+      .select("slug updatedAt -_id")
+      .lean<{ slug?: string; updatedAt?: Date }[]>();
+    for (const post of posts) {
+      if (!post.slug) continue;
+      entries.push({
+        url: new URL(`/blog/${encodeURIComponent(post.slug)}`, siteOrigin).href,
+        lastModified: post.updatedAt,
+      });
+    }
+  } catch {
+    // Keep the public page and service URLs available during a database outage.
+  }
+
+  return entries;
 }

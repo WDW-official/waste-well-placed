@@ -6,17 +6,15 @@ import { Footer } from "@/components/footer";
 import { SiteFrame } from "@/components/site-frame";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { Toaster } from "sonner";
+import { publicPages, siteName, siteOrigin } from "@/lib/seo";
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
-  ),
+  metadataBase: new URL(siteOrigin),
   title: {
-    default: "Waste Well Placed | London Waste Collection",
-    template: "%s | Waste Well Placed",
+    default: siteName,
+    template: `%s | ${siteName}`,
   },
-  description:
-    "Book rubbish removal, furniture and appliance collections in London and surrounding areas with Waste Well Placed.",
-  openGraph: { type: "website", siteName: "Waste Well Placed" },
+  description: publicPages["/"][1],
+  applicationName: siteName,
 };
 export default function RootLayout({
   children,

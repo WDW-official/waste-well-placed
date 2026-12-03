@@ -24,10 +24,38 @@ import {
 } from "lucide-react";
 import { FAQ } from "@/components/faq";
 import { phoneHref, whatsappHref } from "@/lib/contact";
+import { pageMetadata, siteLogo, siteName, siteOrigin } from "@/lib/seo";
+
+export const metadata = pageMetadata("/");
+
+const siteSchema = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteOrigin}/#organization`,
+      name: siteName,
+      url: `${siteOrigin}/`,
+      logo: new URL(siteLogo, siteOrigin).href,
+    },
+    {
+      "@type": "WebSite",
+      name: siteName,
+      url: `${siteOrigin}/`,
+      publisher: { "@id": `${siteOrigin}/#organization` },
+    },
+  ],
+};
 
 export default function Home() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(siteSchema).replace(/</g, "\\u003c"),
+        }}
+      />
       <section
         className="home-hero"
         style={{ "--hero-image": `url("${HERO_IMAGE}")` } as CSSProperties}

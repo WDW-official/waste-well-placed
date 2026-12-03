@@ -1,5 +1,9 @@
 import { PublishedPolicy } from "@/components/published-policy";
 import { PolicyPage } from "@/components/policy-page";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/privacy");
+
 export default function Privacy() {
   return (
     <PolicyPage

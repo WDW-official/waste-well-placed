@@ -1,5 +1,9 @@
 import { PageTitle } from "@/components/page-title";
 import { EnquiryForm } from "@/components/enquiry-form";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/business/enquire");
+
 export default function Enquire() {
   return (
     <>

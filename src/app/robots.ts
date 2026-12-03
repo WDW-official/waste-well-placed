@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { siteOrigin } from "@/lib/seo";
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
@@ -10,13 +11,12 @@ export default function robots(): MetadataRoute.Robots {
           "/account",
           "/crew",
           "/driver",
-          "/quote",
+          "/quote/",
           "/portal",
           "/api",
-          "/book/checkout",
         ],
       },
     ],
-    sitemap: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/sitemap.xml`,
+    sitemap: `${siteOrigin}/sitemap.xml`,
   };
 }

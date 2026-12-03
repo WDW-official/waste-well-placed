@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { PageTitle } from "@/components/page-title";
 import { Trash2, Armchair, Camera, ArrowRight } from "lucide-react";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/book");
+
 export default function Book() {
   return (
     <>

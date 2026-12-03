@@ -1,5 +1,13 @@
 import { PageTitle } from "@/components/page-title";
 import Link from "next/link";
+
+export const metadata = {
+  robots: { index: false, follow: true },
+  alternates: null,
+  openGraph: null,
+  twitter: null,
+};
+
 export default async function Area({
   params,
 }: {

@@ -1,5 +1,9 @@
 import { PageTitle } from "@/components/page-title";
 import { PublicReviews } from "@/components/public-reviews";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/reviews");
+
 export default function Reviews() {
   return (
     <>

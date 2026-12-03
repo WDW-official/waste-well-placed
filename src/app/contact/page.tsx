@@ -1,6 +1,9 @@
 import { PageTitle } from "@/components/page-title";
 import { EnquiryForm } from "@/components/enquiry-form";
-export const metadata = { title: "Contact us" };
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/contact");
+
 export default function Contact() {
   return (
     <>

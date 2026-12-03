@@ -1,7 +1,10 @@
 import { PageTitle } from "@/components/page-title";
 import { FAQ } from "@/components/faq";
 import { DEFAULT_FAQS } from "@/lib/constants";
-export const metadata = { title: "FAQs" };
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/faq");
+
 export default function Page() {
   return (
     <>

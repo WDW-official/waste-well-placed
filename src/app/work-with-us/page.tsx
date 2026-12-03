@@ -8,9 +8,10 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { DRIVER_HERO_IMAGE } from "@/lib/images";
-export const metadata = {
-  title: "Drive with Waste Well Placed | London and surrounding areas",
-};
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/work-with-us");
+
 export default function WorkWithUs() {
   return (
     <>

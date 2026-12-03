@@ -19,6 +19,10 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/book/:step(details|schedule|checkout|confirmation|quote-received)/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
     ];
   },
 };

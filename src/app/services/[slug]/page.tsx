@@ -8,6 +8,8 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { PageTitle } from "@/components/page-title";
+import { publicMetadata } from "@/lib/seo";
+
 export function generateStaticParams() {
   return SERVICES.map((s) => ({ slug: s.slug }));
 }
@@ -17,7 +19,14 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  return { title: SERVICES.find((s) => s.slug === slug)?.title || "Service" };
+  const service = SERVICES.find((entry) => entry.slug === slug);
+  if (!service) notFound();
+  return publicMetadata(
+    `/services/${service.slug}`,
+    `${service.title.replace(/waste$/, "waste collection")} in London`,
+    `${service.subtitle}. Check your postcode and explore ${service.title.toLowerCase()} collection options in London and surrounding areas.`,
+    { image: service.image },
+  );
 }
 export default async function ServicePage({
   params,

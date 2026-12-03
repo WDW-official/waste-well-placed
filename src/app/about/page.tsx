@@ -1,5 +1,8 @@
 import { PageTitle } from "@/components/page-title";
-export const metadata = { title: "About us" };
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/about");
+
 export default function Page() {
   return (
     <>

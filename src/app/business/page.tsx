@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { PageTitle } from "@/components/page-title";
 import { Building2, Repeat, FileText, MapPinned } from "lucide-react";
-export const metadata = { title: "Commercial waste collection" };
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/business");
+
 export default function Business() {
   return (
     <>

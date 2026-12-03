@@ -2,7 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { SERVICES } from "@/lib/constants";
 import { PageTitle } from "@/components/page-title";
-export const metadata = { title: "Waste removal services" };
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/services");
+
 export default function Services() {
   return (
     <>

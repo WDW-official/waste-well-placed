@@ -1,7 +1,10 @@
 import Image from "next/image";
 import { HOW_IT_WORKS_HERO_IMAGE } from "@/lib/images";
 import Link from "next/link";
-export const metadata = { title: "How it works" };
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata("/how-it-works");
+
 export default function HowItWorks() {
   return (
     <>
