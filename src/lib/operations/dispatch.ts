@@ -264,6 +264,20 @@ export async function releaseOffer(
       `/admin/jobs/${booking._id}`,
       session,
     );
+    if (status === "cancelled") {
+      await notify(
+        {
+          key: `assignment:${assignmentId}:withdrawn`,
+          event: "assignment_withdrawn",
+          reference: booking.reference ?? "",
+          recipientId: String(assignment.driverId),
+          subject: "Your collection offer or assignment has been withdrawn",
+          message: `Collection ${booking.reference ?? ""} has been withdrawn from your workspace. Check your driver workspace for your current collections.`,
+          href: "/driver",
+        },
+        session,
+      );
+    }
   });
 }
 export async function acceptOffer(assignmentId: string, driverId: string) {
@@ -473,6 +487,17 @@ export async function advanceJob(
       { assignmentId, note },
       session,
     );
+    if (status === "evidence_submitted") {
+      await notifyStaff(
+        `assignment:${assignmentId}:evidence:${version}`,
+        "collection_evidence_ready",
+        booking.reference ?? "",
+        `Collection ${booking.reference ?? ""} has new evidence ready for review.`,
+        `/admin/jobs/${booking._id}`,
+        session,
+        "verify",
+      );
+    }
     await notify(
       {
         key: `booking:${booking._id}:${status}`,

@@ -108,6 +108,7 @@ export async function POST(req: Request) {
           "A driver application needs human review.",
           `/admin/drivers/${changed._id}`,
           session,
+          "drivers",
         );
       }
     });

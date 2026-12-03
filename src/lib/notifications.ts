@@ -1,16 +1,24 @@
+export function getResendConfig() {
+  return {
+    apiKey: process.env.RESEND_API_KEY?.trim(),
+    from:
+      process.env.NOTIFICATION_FROM_EMAIL?.trim() ||
+      process.env.EMAIL_FROM?.trim(),
+  };
+}
+
 export async function sendEmail(to: string, subject: string, html: string) {
-  if (!process.env.RESEND_API_KEY || !process.env.NOTIFICATION_FROM_EMAIL) {
-    console.info("Notification skipped: configure Resend", { subject });
-    return false;
-  }
+  const { apiKey, from } = getResendConfig();
+  if (!apiKey || !from) return false;
+
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: process.env.NOTIFICATION_FROM_EMAIL,
+      from,
       to: [to],
       subject,
       html,

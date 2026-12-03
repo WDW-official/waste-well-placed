@@ -50,7 +50,7 @@ Add these private variables:
 - `DRIVER_DATA_KEY`: 64 hexadecimal characters from `openssl rand -hex 32`. Keep a secure backup; losing or rotating it without re-encryption makes existing protected check credentials unreadable. Never expose it using `NEXT_PUBLIC_`.
 - `CRON_SECRET`: independently generated secret for scheduler requests.
 - `NEXT_PUBLIC_SITE_URL`: canonical HTTPS origin, used for secure links in email.
-- `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL`: required for outbox email delivery. Without them, notices remain visible in app and delivery attempts are recorded as failed.
+- `RESEND_API_KEY` and a verified sender are required for outbox email delivery. Set `NOTIFICATION_FROM_EMAIL` or `EMAIL_FROM`. `NOTIFICATION_FROM_EMAIL` takes precedence when both are set. The worker leaves queued emails pending when the key or sender is missing.
 - `MONGODB_TEST_URI` / `PLATFORM_TEST_PASSWORD`: optional isolated manual QA fixtures, never production values.
 
 The private upload endpoint accepts JPEG/PNG/WebP and document PDFs up to 3 MB per request, keeping payloads under typical serverless request limits. Configure Cloudinary to allow authenticated image/raw storage and signed private downloads. Test a JPEG and PDF end to end with the actual account; this was not exercised against production. The server streams files through `/api/assets/:id` after checking ownership/role/assignment or a valid customer quote capability, using a 60-second signed upstream URL. Use a trusted reverse proxy that sets `x-forwarded-for`; add edge anti-abuse controls as needed.
@@ -103,7 +103,7 @@ New applicants do not choose a password. They must confirm a full UK driving lic
 
 Pending applicants can request a single-use application access link at `/driver/login`. Staff approval queues a separate single-use password-setup link. Links expire after 48 hours, are stored as hashes on the account, and are replaced when a new link is requested. Password setup requires the application to remain active, invalidates earlier application-only sessions and enables normal driver sign-in. Existing driver passwords continue to work.
 
-Email links use the existing notification outbox: configure `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL` and the maintenance/outbox worker described above. Passwords are chosen by the driver and are never emailed. Restart the app after deploying these schema changes. No production records need to be migrated for this change.
+Email links use the existing notification outbox. Configure `NEXT_PUBLIC_SITE_URL`, the Resend key and sender, and the maintenance scheduler described above. Passwords are chosen by the driver and are never emailed. Restart the app after deploying these schema changes. No production records need to be migrated for this change.
 
 ## Audit fixes and operational rollout
 

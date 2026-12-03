@@ -9,7 +9,7 @@ Built with Next.js App Router / TypeScript / Tailwind CSS 4 / MongoDB & Mongoose
 1. Install Node.js 20+ and a MongoDB instance or MongoDB Atlas.
 2. In this directory run `npm install`.
 3. Copy `.env.example` to `.env.local`, replace placeholder secrets and business details. Generate a long SESSION_SECRET: `openssl rand -hex 32`.
-4. Add actual `MONGODB_URI`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, and optionally Resend credentials.
+4. Configure MongoDB, Stripe and Cloudinary. For transactional email, set `RESEND_API_KEY` and a verified sender in `NOTIFICATION_FROM_EMAIL` or `EMAIL_FROM`.
 5. Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (min. 12 characters). Run **`npm run seed`**. **Seeded geography and tariffs are samples only, not verified Waste Well Placed service areas or company prices.** Never seed production with sample booking rules.
 6. Run `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` for verification.
 7. Only when you choose to launch locally, run `npm run dev`; production deploys require the business and technical checks below.
@@ -85,7 +85,7 @@ This is an **application starter with substantial workflows**, not an audited, r
 7. **Photo quote acceptance** — admins can review and price requests; the signed acceptance link, customer acceptance checkout conversion and expiry handling are not yet implemented.
 8. **Documents** — the text-based collection record is **not an official UK Waste Transfer Note**. Issue legally valid records only after verifying carrier licence, EWC codes, producer/holder details, transfer location/date, parties' signatures and transfer/destination info. Signed compliant PDF + genuine VAT invoice remain to be built.
 9. **Crew evidence** — the current UI accepts a photo URL for completion but does not yet expose a file-upload control. Build private signed Cloudinary upload and ownership checks before production.
-10. **Notifications** — Resend optional email only; no real SMS/WhatsApp provider or job queue. Implement durable notification outbox and retry.
+10. **Notifications** — Resend delivers email from the transactional outbox. Email delivery requires a running maintenance scheduler. [Scheduler setup](docs/PLATFORM-V1.2-DEPLOYMENT.md#scheduler-and-webhooks)
 11. **Geolocation** — no live GPS driver tracking, route optimisation or maps in the customer account; a status timeline is provided.
 12. **Content** — blog models/admin listings exist but rich text editor, moderation, newsletters and customer reviews are not wired; legal texts are clearly marked pre-launch drafts.
 13. **UK legal & finance** — VAT registration status, VAT display, cancellation policy, business registration, Environment Agency/SEPA/NRW carrier registration as applicable, insurance, GDPR retention, accessibility testing and payment business onboarding must be supplied by the company.

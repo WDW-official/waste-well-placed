@@ -117,7 +117,7 @@ export async function PATCH(
         { version: data.version, note: data.note },
         session,
       );
-      if (revision)
+      if (revision) {
         await notify(
           {
             key: `quote:${id}:issued:${quote.version}`,
@@ -131,6 +131,27 @@ export async function PATCH(
           },
           session,
         );
+      } else if (data.status === "rejected" || data.status === "expired") {
+        const expired = data.status === "expired";
+        const reference = quote.reference ?? id;
+        await notify(
+          {
+            key: `quote:${id}:${data.status}:${quote.version}`,
+            event: `quote_${data.status}`,
+            reference,
+            subject: expired
+              ? "Your collection quote has expired"
+              : "An update on your photo quote request",
+            message: expired
+              ? `Quote ${reference} has expired. You can submit a new request if you still need a collection.`
+              : `We were unable to offer a collection quote for request ${reference}. Contact us if you’d like to discuss your options.`,
+            href: expired ? "/book/photo-quote" : "/contact",
+            email: quote.customer?.email ?? undefined,
+            recipientId: quote.ownerId ? String(quote.ownerId) : undefined,
+          },
+          session,
+        );
+      }
     });
     return ok({ updated: true });
   } catch (error) {

@@ -10,6 +10,9 @@ const permissions: Record<Permission, string[]> = {
 export function permitted(role: string, permission: Permission) {
   return permissions[permission].includes(role);
 }
+export function rolesWithPermission(permission: Permission): readonly string[] {
+  return permissions[permission];
+}
 export function backoffice(role: string) {
   return Object.values(permissions).some((roles) => roles.includes(role));
 }

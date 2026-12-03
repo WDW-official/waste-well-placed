@@ -525,6 +525,21 @@ describe("transactional dispatch and settlement", () => {
     expect((await Payout.findOne())?.offeredMinor).toBe(4000);
     expect((await Payout.findOne())?.status).toBe("held");
   });
+  it("notifies the driver once when staff withdraw an accepted assignment", async () => {
+    const assignment = await offer();
+    const id = String(assignment._id);
+    await acceptOffer(id, driverId);
+    await releaseOffer(id, "cancelled", actor.id, "Test reassignment");
+    await releaseOffer(id, "cancelled", actor.id, "Retried reassignment");
+
+    const notices = await Notification.find({ event: "assignment_withdrawn" });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({
+      email: "driver@example.test",
+      href: "/driver",
+      status: "pending",
+    });
+  });
   it("requires before/after pickup, a facility receipt, independent review and finance approval", async () => {
     const assignment = await offer();
     const id = String(assignment._id);
@@ -563,7 +578,19 @@ describe("transactional dispatch and settlement", () => {
     });
     await advance("collected");
     await advance("at_facility");
+    await User.create({
+      name: "Test evidence reviewer",
+      email: "compliance@example.test",
+      passwordHash: "not-a-login",
+      role: "compliance",
+    });
     await advance("evidence_submitted");
+    expect(
+      await Notification.findOne({
+        event: "collection_evidence_ready",
+        email: "compliance@example.test",
+      }),
+    ).toMatchObject({ href: `/admin/jobs/${bookingId}`, status: "pending" });
     const payout = await Payout.findOne();
     expect(
       (
@@ -647,6 +674,23 @@ describe("transactional dispatch and settlement", () => {
 });
 
 describe("customer photo quotations and privacy", () => {
+  it.each(["rejected", "expired"])("notifies a guest when staff mark a photo quote %s", async (status) => {
+    const quote = await Quote.create({
+      reference: "QUOTE-TEST-CLOSING",
+      kind: "photo",
+      status: "awaiting_customer",
+      customer: { email: "guest@example.test" },
+    });
+    const result = await priceQuote(
+      request({ status, version: 0, note: "Internal staff decision" }),
+      { params: Promise.resolve({ id: String(quote._id) }) },
+    );
+
+    expect(result.status).toBe(200);
+    const notice = await Notification.findOne({ event: `quote_${status}` });
+    expect(notice).toMatchObject({ email: "guest@example.test", status: "pending" });
+    expect(notice?.message).not.toContain("Internal staff decision");
+  });
   it("links three private photos to one quote, prices it and creates only one booking on acceptance", async () => {
     const customer = await User.findOne({ role: "customer" });
     const staffId = actor.id;

@@ -1,7 +1,8 @@
 import type { ClientSession } from "mongoose";
 import { Audit, User } from "@/lib/models";
 import { Notification } from "./models";
-import { sendEmail, emailSafe } from "@/lib/notifications";
+import { rolesWithPermission, type Permission } from "./policy";
+import { sendEmail, emailSafe, getResendConfig } from "@/lib/notifications";
 export async function audit(
   actorId: string,
   action: string,
@@ -47,9 +48,10 @@ export async function notifyStaff(
   message: string,
   href: string,
   session?: ClientSession,
+  permission: Permission = "operations",
 ) {
   const recipients = await User.find({
-    role: { $in: ["admin", "superadmin", "dispatcher"] },
+    role: { $in: rolesWithPermission(permission) },
   })
     .select("email")
     .session(session ?? null)
@@ -70,6 +72,12 @@ export async function notifyStaff(
     );
 }
 export async function deliverNotifications(limit = 30) {
+  const { apiKey, from } = getResendConfig();
+  if (!apiKey || !from) {
+    console.info("Queued email delivery paused until Resend is configured");
+    return 0;
+  }
+
   let delivered = 0;
   for (let index = 0; index < limit; index++) {
     const now = new Date();

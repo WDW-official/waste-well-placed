@@ -4,19 +4,19 @@ import { connectDB } from "@/lib/db";
 import { requireUser, requireCondition } from "@/lib/operations/security";
 import { backoffice, permitted } from "@/lib/operations/policy";
 import { audit } from "@/lib/operations/events";
+import { getResendConfig } from "@/lib/notifications";
 import { ensureSameOrigin, errorResponse, fail, ok } from "@/lib/http";
 function configuration() {
-  return Object.fromEntries(
-    [
-      "STRIPE_SECRET_KEY",
-      "STRIPE_WEBHOOK_SECRET",
-      "DRIVER_DATA_KEY",
-      "CRON_SECRET",
-      "RESEND_API_KEY",
-      "NOTIFICATION_FROM_EMAIL",
-      "NEXT_PUBLIC_SITE_URL",
-    ].map((key) => [key, !!process.env[key]]),
-  );
+  const { apiKey, from } = getResendConfig();
+  return {
+    STRIPE_SECRET_KEY: !!process.env.STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET: !!process.env.STRIPE_WEBHOOK_SECRET,
+    DRIVER_DATA_KEY: !!process.env.DRIVER_DATA_KEY,
+    CRON_SECRET: !!process.env.CRON_SECRET,
+    RESEND_API_KEY: !!apiKey,
+    NOTIFICATION_FROM_EMAIL: !!from,
+    NEXT_PUBLIC_SITE_URL: !!process.env.NEXT_PUBLIC_SITE_URL,
+  };
 }
 export async function GET() {
   try {
