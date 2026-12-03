@@ -3,6 +3,19 @@ import { Audit, User } from "@/lib/models";
 import { Notification } from "./models";
 import { rolesWithPermission, type Permission } from "./policy";
 import { sendEmail, emailSafe, getResendConfig } from "@/lib/notifications";
+
+const staffSubjects: Record<string, string> = {
+  driver_application: "New driver application",
+  booking_created: "New collection job",
+  quote_accepted: "Photo quote accepted",
+  job_assigned: "Driver assigned to a collection",
+  paid_unassigned: "Collection payment received",
+  late_payment: "Late collection payment needs review",
+  payment_refunded: "Collection payment refunded",
+  payment_dispute_opened: "Collection payment disputed",
+  payment_dispute_closed: "Collection payment dispute closed",
+};
+
 export async function audit(
   actorId: string,
   action: string,
@@ -50,26 +63,49 @@ export async function notifyStaff(
   session?: ClientSession,
   permission: Permission = "operations",
 ) {
+  const inbox = (
+    process.env.NOTIFICATION_ADMIN_EMAIL ?? "wastewellplaced.app@gmail.com"
+  ).trim();
   const recipients = await User.find({
     role: { $in: rolesWithPermission(permission) },
   })
     .select("email")
     .session(session ?? null)
     .lean();
-  for (const recipient of recipients)
+  const inboxAccount = recipients.find(
+    (recipient) => recipient.email.toLowerCase() === inbox.toLowerCase(),
+  );
+  const alert = {
+    event,
+    reference,
+    subject: `Waste Well Placed: ${staffSubjects[event] ?? event.replaceAll("_", " ")}`,
+    message,
+    href,
+  };
+
+  if (inbox) {
     await notify(
       {
+        ...alert,
+        key: `${key}:admin-inbox`,
+        email: inbox,
+        recipientId: inboxAccount ? String(inboxAccount._id) : undefined,
+      },
+      session,
+    );
+  }
+  for (const recipient of recipients) {
+    if (recipient === inboxAccount) continue;
+    await notify(
+      {
+        ...alert,
         key: `${key}:${recipient._id}`,
-        event,
-        reference,
-        subject: `Waste Well Placed: ${event.replaceAll("_", " ")}`,
-        message,
-        href,
         recipientId: String(recipient._id),
         email: recipient.email,
       },
       session,
     );
+  }
 }
 export async function deliverNotifications(limit = 30) {
   const { apiKey, from } = getResendConfig();

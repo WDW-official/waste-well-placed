@@ -222,6 +222,15 @@ export async function POST(req: Request) {
           { eventId: event.id, refundedMinor: charge.amount_refunded },
           session,
         );
+        await notifyStaff(
+          `payment:${event.id}`,
+          "payment_refunded",
+          changed.reference ?? String(changed._id),
+          "Stripe confirmed a refund for this collection. Review the payment and any associated payout.",
+          `/admin/jobs/${changed._id}`,
+          session,
+          "finance",
+        );
       });
     }
     if (
@@ -266,6 +275,18 @@ export async function POST(req: Request) {
           String(payment.bookingId),
           { eventId: event.id, status: dispute.status },
           session,
+        );
+        const closed = event.type === "charge.dispute.closed";
+        await notifyStaff(
+          `payment:${event.id}`,
+          closed ? "payment_dispute_closed" : "payment_dispute_opened",
+          String(payment.bookingId),
+          closed
+            ? `Stripe closed this payment dispute with status ${dispute.status}. Review the collection before settling the payout.`
+            : "Stripe opened a payment dispute on this collection. Review the payment before settling the payout.",
+          `/admin/jobs/${payment.bookingId}`,
+          session,
+          "finance",
         );
       });
     }

@@ -42,6 +42,7 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 import { connectDB } from "@/lib/db";
+import { deliverNotifications, notifyStaff } from "@/lib/operations/events";
 import {
   Booking,
   Catalog,
@@ -281,6 +282,59 @@ function request(body: unknown) {
     body: JSON.stringify(body),
   });
 }
+const adminInbox = "wastewellplaced.app@gmail.com";
+
+it("delivers staff alerts to the shared inbox without a staff account", async () => {
+  await User.deleteMany({ role: "admin" });
+  const fetchEmail = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response());
+  vi.stubGlobal("fetch", fetchEmail);
+  vi.stubEnv("NOTIFICATION_ADMIN_EMAIL", undefined);
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("NOTIFICATION_FROM_EMAIL", "bookings@example.test");
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://example.test");
+  try {
+    const queueAlert = () =>
+      notifyStaff(
+        "application:test:1",
+        "driver_application",
+        "TEST-APPLICATION",
+        "A driver application needs human review.",
+        "/admin/drivers/test",
+        undefined,
+        "drivers",
+      );
+    await queueAlert();
+    await queueAlert();
+    expect(await deliverNotifications()).toBe(1);
+    expect(fetchEmail).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(String(fetchEmail.mock.calls[0][1]?.body));
+    expect(payload).toMatchObject({
+      to: [adminInbox],
+      subject: "Waste Well Placed: New driver application",
+      html: expect.stringContaining("https://example.test/admin/drivers/test"),
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("keeps the in-app alert and emails the shared inbox once when it is also a staff account", async () => {
+  await User.updateOne({ _id: actor.id }, { $set: { email: adminInbox } });
+  await notifyStaff(
+    "booking:test:created",
+    "booking_created",
+    "TEST-JOB",
+    "A collection has been created and is awaiting payment.",
+    "/admin/jobs/test",
+  );
+  const alerts = await Notification.find({ email: adminInbox });
+  expect(alerts).toHaveLength(1);
+  expect(String(alerts[0].recipientId)).toBe(actor.id);
+});
+
 describe("admin record actions", () => {
   it("uses admin price changes for new item and load quotes", async () => {
     const item = await Catalog.create({
@@ -494,6 +548,7 @@ describe("transactional dispatch and settlement", () => {
       1,
     );
     expect((await Booking.findById(bookingId))?.status).toBe("assigned");
+    expect(await Notification.countDocuments({ email: adminInbox, event: "job_assigned" })).toBe(1);
   });
   it("rejects expired insurance and below-margin offers without mutating the job", async () => {
     await DriverApplication.updateOne(
@@ -917,6 +972,7 @@ describe("Stripe event idempotency", () => {
     expect(
       await Notification.countDocuments({ event: "booking_confirmed" }),
     ).toBe(1);
+    expect(await Notification.countDocuments({ email: adminInbox, event: "paid_unassigned" })).toBe(1);
     expect(await Payout.countDocuments()).toBe(0);
     provider.event = {
       id: "evt_test_refund",
@@ -933,6 +989,7 @@ describe("Stripe event idempotency", () => {
     expect((await webhook(req())).status).toBe(200);
     expect((await Booking.findById(bookingId))?.refundsMinor).toBe(12000);
     expect(await Audit.countDocuments({ action: "payment.refunded" })).toBe(1);
+    expect(await Notification.countDocuments({ email: adminInbox, event: "payment_refunded" })).toBe(1);
   });
 });
 
@@ -989,6 +1046,10 @@ describe("UK-wide collection booking", () => {
       }),
     );
     expect(booking.status).toBe(201);
+    const { bookingId: newJobId } = await booking.json();
+    expect(await Notification.findOne({ email: adminInbox, event: "booking_created" })).toMatchObject({
+      href: `/admin/jobs/${newJobId}`,
+    });
     expect((await reserveSlot(request({ slotId }))).status).toBe(409);
   });
 });

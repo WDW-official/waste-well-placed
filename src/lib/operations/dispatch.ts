@@ -373,6 +373,14 @@ export async function acceptOffer(assignmentId: string, driverId: string) {
       { assignmentId },
       session,
     );
+    await notifyStaff(
+      `assignment:${assignmentId}:accepted`,
+      "job_assigned",
+      booking.reference ?? String(booking._id),
+      `A driver accepted collection ${booking.reference ?? booking._id}.`,
+      `/admin/jobs/${booking._id}`,
+      session,
+    );
   });
 }
 export async function advanceJob(
