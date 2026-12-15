@@ -1,3 +1,4 @@
+import { collectionExtras, extraTariffs } from "./collection-extras";
 import { Catalog } from "./models";
 import { CompanyProfile, Tariff } from "./workflow-models";
 import { ITEMS } from "./constants";
@@ -46,14 +47,28 @@ export async function loadCatalog() {
     };
   });
 }
+export async function extraCatalog() {
+  await connectDB();
+  const stored = await Tariff.find({
+    key: { $in: extraTariffs.map((row) => row.key) },
+  }).lean();
+  return collectionExtras.map((extra) => ({
+    ...extra,
+    price:
+      stored.find((row) => row.key === "extra-" + extra.key)?.priceMinor ??
+      extra.price,
+  }));
+}
+
 export async function quotePrice(
   data: z.infer<typeof estimateSchema>,
   zoneSurcharge = 0,
 ) {
   await connectDB();
-  const company = await CompanyProfile.findOne({
-    key: "company",
-  }).lean();
+  const [company, extras] = await Promise.all([
+    CompanyProfile.findOne({ key: "company" }).lean(),
+    extraCatalog(),
+  ]);
   const approvedTax =
     company?.approvedTax?.vatRate != null
       ? company.approvedTax
@@ -69,17 +84,19 @@ export async function quotePrice(
   if (data.kind === "items")
     return priceEstimate(data, zoneSurcharge, {
       ...tax,
+      extras,
       items: await itemCatalog(),
     });
   return priceEstimate(data, zoneSurcharge, {
     ...tax,
+    extras,
     loads: (await loadCatalog()).filter((load) => load.active),
   });
 }
 export async function initialisePriceBook() {
   await connectDB();
   await Tariff.bulkWrite(
-    defaultLoads.map((load) => ({
+    [...defaultLoads, ...extraTariffs].map((load) => ({
       updateOne: {
         filter: { key: load.key },
         update: {

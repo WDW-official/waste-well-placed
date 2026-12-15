@@ -23,3 +23,15 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    self.registration.showNotification("New collection offer", {
+      body: "Open your driver workspace to review the offer.",
+      tag: "driver-offer",
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow("/driver"));
+});

@@ -1,3 +1,4 @@
+import {maintainDrivers} from "@/lib/operations/driver-maintenance";
 import {
   afterAll,
   beforeAll,
@@ -9,6 +10,11 @@ import {
 } from "vitest";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose, { type Model } from "mongoose";
+const scheduleAfter = vi.hoisted(() => vi.fn());
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: scheduleAfter,
+}));
 const provider = vi.hoisted(() => ({
   event: null as unknown,
   refund: vi.fn(),
@@ -43,7 +49,8 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 import { connectDB } from "@/lib/db";
-import { deliverNotifications, notifyStaff } from "@/lib/operations/events";
+import { GET as emailCron, POST as retryEmail } from "@/app/api/operations/email/route";
+import { deliverNotifications, notify, notifyStaff } from "@/lib/operations/events";
 import {
   Booking,
   Catalog,
@@ -84,6 +91,11 @@ import { POST as submitQuote } from "@/app/api/quotes/route";
 import { PATCH as priceQuote } from "@/app/api/admin/quotes/[id]/route";
 import { POST as decideQuote } from "@/app/api/quotes/[id]/route";
 import { GET as privateAsset } from "@/app/api/assets/[id]/route";
+import {GET as driverSnapshot} from "@/app/api/driver/jobs/route";
+import {PATCH as changeAvailability} from "@/app/api/driver/availability/route";
+import {POST as driverAction} from "@/app/api/driver/jobs/[id]/route";
+import {POST as dispute} from "@/app/api/driver/disputes/route";
+import {POST as changeApplication} from "@/app/api/driver/application/route";
 import { PATCH as reviewDriver } from "@/app/api/admin/drivers/[id]/route";
 import { POST as settle } from "@/app/api/operations/payouts/[id]/route";
 import { POST as createBooking } from "@/app/api/bookings/route";
@@ -105,6 +117,8 @@ import {
 } from "@/lib/workflow-models";
 import { quotePrice } from "@/lib/catalog";
 import { releaseExpiredHolds } from "@/lib/slot-holds";
+import { PATCH as updatePending } from "@/app/api/bookings/[id]/route";
+import { POST as startCheckout } from "@/app/api/payments/initialize/route";
 import { POST as reserveSlot } from "@/app/api/slot-holds/route";
 import { POST as forgotPassword } from "@/app/api/auth/forgot-password/route";
 import { POST as resetPassword } from "@/app/api/auth/reset-password/route";
@@ -121,6 +135,7 @@ import {
   POST as createAdminRecord,
 } from "@/app/api/admin/collections/route";
 import { GET as availableSlots } from "@/app/api/slots/route";
+import { GET as publicExtraPrices } from "@/app/api/catalog/extras/route";
 import { POST as estimateQuote } from "@/app/api/quotes/estimate/route";
 let replica: MongoMemoryReplSet;
 let driverId: string;
@@ -288,6 +303,43 @@ function request(body: unknown) {
 }
 const adminInbox = "wastewellplaced.app@gmail.com";
 
+it("delivers committed notifications once after response and holds legacy or expired messages", async () => {
+  scheduleAfter.mockClear();
+  const mail = vi.fn<typeof fetch>().mockImplementation(async () => new Response());
+  vi.stubGlobal("fetch", mail);
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("NOTIFICATION_FROM_EMAIL", "bookings@example.test");
+  vi.stubEnv("CRON_SECRET", "test-only");
+  const message = { key: "test:new", event: "booking_created", reference: "test", subject: "Test", message: "Test", href: "/admin/jobs", email: "admin@example.test" };
+  try {
+    await Notification.create([{...message,key:"legacy"}, {...message,key:"expired", deliveryDeadline: new Date(0)}]);
+    await mongoose.connection.transaction(async session => {
+      await notify(message,session);
+      expect(mail).not.toHaveBeenCalled();
+    });
+    expect(scheduleAfter).toHaveBeenCalledTimes(1);
+    await scheduleAfter.mock.calls[0][0]();
+    expect(mail).toHaveBeenCalledTimes(1);
+    const cron = (secret: string) => emailCron(new Request("https://example.test/api/operations/email", {headers:{authorization:"Bearer "+secret}}));
+    await notify({...message,key:"superseded",event:"password_reset",href:"/reset-password?token=obsolete"});
+    expect((await cron("invalid")).status).toBe(403);
+    expect(await (await cron("test-only")).json()).toEqual({accepted:0});
+    const row = await Notification.findOne({key:message.key});
+    expect(row?.status).toBe("sent");
+    expect((await retryEmail(request({id:String(row?._id)}))).status).toBe(409);
+    await notify({...message,key:"retry"});
+    const retry = await Notification.findOneAndUpdate({key:"retry"},{$set:{status:"failed",nextAttemptAt:new Date(Date.now()+3600000)}});
+    actor.role="dispatcher";
+    expect((await retryEmail(request({id:String(retry?._id)}))).status).toBe(403);
+    actor.role="admin";
+    expect(await (await retryEmail(request({id:String(retry?._id)}))).json()).toEqual({accepted:1});
+    expect(mail).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
 it("delivers staff alerts to the shared inbox without a staff account", async () => {
   await User.deleteMany({ role: "admin" });
   const fetchEmail = vi
@@ -340,6 +392,32 @@ it("keeps the in-app alert and emails the shared inbox once when it is also a st
 });
 
 describe("admin record actions", () => {
+  it("uses edited handling prices for the public form, loads and items", async () => {
+    const list = () => adminCollections(new Request("https://example.test/api/admin/collections?name=tariffs"));
+    expect((await list()).status).toBe(200);
+    const edit = async (key: string, patch: Record<string, unknown>) => {
+      const row = await Tariff.findOne({ key: "extra-" + key });
+      expect(row).toBeTruthy();
+      return (await editAdminRecord(request({ name: "tariffs", id: String(row!._id), patch }))).status;
+    };
+    actor.role = "dispatcher";
+    expect(await edit("stairs", {priceMinor: 100})).toBe(403);
+    actor.role = "admin";
+    expect(await edit("stairs", {priceMinor: -1})).toBe(422);
+    expect(await edit("stairs", {active: false})).toBe(422);
+    expect(await edit("stairs", {priceMinor: 0})).toBe(200);
+    expect(await edit("longCarry", {priceMinor: 1905})).toBe(200);
+    expect(await edit("specialHandling", {priceMinor: 3210})).toBe(200);
+    await list();
+    const response = await publicExtraPrices();
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect((await response.json()).extras.map((row: {price:number}) => row.price)).toEqual([0, 1905, 3210]);
+    const options = { postcode: "SW1A 1AA", stairs:true, longCarry:true, specialHandling:false };
+    expect((await quotePrice({...options,kind:"load",loadKey:"small"})).surchargeMinor).toBe(1905);
+    expect((await quotePrice({...options,kind:"items",items:[{key:"chair",qty:1}]})).surchargeMinor).toBe(1905);
+    expect((await quotePrice({...options,kind:"load",loadKey:"small",specialHandling:true})).surcharges.specialHandling).toBe(3210);
+  });
+
   it("uses admin price changes for new item and load quotes", async () => {
     const item = await Catalog.create({
       key: "chair",
@@ -531,6 +609,74 @@ describe("admin record actions", () => {
       ).status,
     ).toBe(403);
   });
+});
+
+describe("Driver workspace and review",()=>{
+ function asDriver(){actor.id=driverId;actor.role="driver"}
+ it("releases expired offers and lets a driver return online",async()=>{
+  const a=await offer();
+  await Assignment.updateOne({_id:a._id},{expiresAt:new Date(0)});
+  asDriver();
+  expect((await changeAvailability(request({online:true,until:new Date(Date.now()+3600000).toISOString()}))).status).toBe(200);
+  expect((await Booking.findById(bookingId))?.assignmentId).toBeUndefined();
+  expect((await Assignment.findById(a._id))?.status).toBe("timed_out");
+  await DriverApplication.updateOne({userId:driverId},{availableUntilAt:new Date(0)});
+  const data=await (await driverSnapshot()).json();
+  expect(data.profile.online).toBe(false);
+  expect(data.payouts).toEqual([]);
+ });
+ it("keeps economics private and excludes declined offers from earnings",async()=>{
+  const a=await offer();asDriver();
+  const data=await (await driverSnapshot()).json();
+  expect(data.jobs[0].assignment.economics).toBeUndefined();
+  expect(data.jobs[0].booking.address.line1).toBeUndefined();
+  await releaseOffer(String(a._id),"rejected",driverId,"Unavailable");
+  expect((await (await driverSnapshot()).json()).payouts).toEqual([]);
+ });
+ it("blocks early starts, protects customer details when paused and accepts payment queries",async()=>{
+  await Booking.updateOne({_id:bookingId},{scheduledAt:new Date(Date.now()+7*86400000)});
+  const a=await offer();const id=String(a._id);await acceptOffer(id,driverId);asDriver();
+  await expect(advanceJob(id,driverId,"en_route","Test",1)).rejects.toThrow("one hour");
+  const payout=await Payout.findOne({driverId});
+  const query={id:String(payout!._id),note:"Please review my offer"};
+  expect((await dispute(request(query))).status).toBe(200);
+  expect((await dispute(request(query))).status).toBe(409);
+  await DriverApplication.updateOne({userId:driverId},{insuranceExpiresAt:new Date(0)});
+  const data=await (await driverSnapshot()).json();
+  expect(data.paused).toBe(true);
+  expect(data.jobs).toEqual([]);
+  expect(data.issues).toHaveLength(1);
+  await maintainDrivers();
+  expect((await DriverApplication.findOne({userId:driverId}))?.status).toBe("expired");
+  expect(await Notification.exists({event:"dispatch_attention",reference:bookingId})).toBeTruthy();
+  const version=(await DriverApplication.findOne({userId:driverId}))!.version;
+  expect((await changeApplication(request({action:"renew",version,data:{}}))).status).toBe(200);
+ });
+ it("saves partial evidence and rejects a stale overwrite",async()=>{
+  const a=await offer();const id=String(a._id);await acceptOffer(id,driverId);asDriver();
+  const asset=await UploadAsset.create({publicId:"audit-photo",ownerId:driverId,purpose:"evidence",mime:"image/jpeg"});
+  const save=()=>driverAction(request({action:"evidence",version:1,beforeAssetIds:[String(asset._id)],afterAssetIds:[]}),{params:Promise.resolve({id})});
+  expect(await (await save()).json()).toMatchObject({version:2});
+  expect((await save()).ok).toBe(false);
+  expect((await Evidence.findOne())?.beforeAssetIds).toHaveLength(1);
+ });
+ it("requires a real file for each check and sends a correction link for pending applicants",async()=>{
+  const app=await DriverApplication.findOne({userId:driverId});
+  await User.updateOne({_id:driverId},{driverPasswordPending:true});
+  await DriverApplication.updateOne({_id:app!._id},{status:"submitted",hasFullUkLicence:true,vehicleTaxConfirmed:true,vehicleRegistration:"TEST",documents:Array(8).fill({kind:"identity",assetId:driverId})});
+  const review=(status:string)=>reviewDriver(request({status,version:0,checks:app!.checks,note:"Please replace the licence"}),{params:Promise.resolve({id:String(app!._id)})});
+  expect((await review("active")).status).toBe(422);
+  expect((await review("more_information")).status).toBe(200);
+  expect(await Notification.findOne({recipientId:driverId,event:"driver_application_access"})).toMatchObject({message:expect.stringContaining("replace the licence"),href:expect.stringContaining("/driver/access?")});
+ });
+ it("reopens a renewal offline without saving licence credentials to the draft",async()=>{
+  asDriver();
+  expect((await changeApplication(request({action:"renew",version:0,data:{}}))).status).toBe(200);
+  expect((await changeApplication(request({action:"draft",version:1,data:{legalName:"Test driver",dvlaCheckCode:"secret"}}))).status).toBe(200);
+  const app=await DriverApplication.findOne({userId:driverId});
+  expect(app).toMatchObject({online:false,status:"more_information",draft:{legalName:"Test driver"}});
+  expect(app?.draft.dvlaCheckCode).toBeUndefined();
+ });
 });
 
 describe("transactional dispatch and settlement", () => {
@@ -938,6 +1084,13 @@ describe("Admin submissions and payment refresh", () => {
     expect(result.status).toBe(200);
     return (await result.json()).rows;
   }
+  it("offers every job status and filters records by the chosen status", async () => {
+    await Booking.create({reference:"UNPAID", userId:actor.id, status:"pending_payment"});
+    const result = await operationsQueue(new Request("https://example.test/api/operations?view=jobs&status=pending_payment"));
+    const {statuses, rows} = await result.json();
+    expect(statuses).toEqual(expect.arrayContaining(["confirmed","pending_payment","evidence_submitted","expired","payment_review"]));
+    expect(rows.map((row: {reference:string}) => row.reference)).toEqual(["UNPAID"]);
+  });
   it("shows the newest submission first, even if collection is later", async () => {
     await Booking.create({
       reference: "OLD",
@@ -959,6 +1112,50 @@ describe("Admin submissions and payment refresh", () => {
       payment_intent: { id: "pi_stored", latest_charge: { amount_refunded: 0, disputed: false } },
     };
   }
+  it("allows the owner to update pending contact details only while reserved", async () => {
+    await pending();
+    const update = (extra = {}) => updatePending(
+      request({ name:"Saved Contact", phone:"07700900123", notes:"Use side gate", ...extra }),
+      {params:Promise.resolve({id:bookingId})}
+    );
+    expect((await update()).status).toBe(409);
+    actor.id = String((await Booking.findById(bookingId))!.userId);
+    actor.role = "customer";
+    expect((await update({price:{totalMinor:1}})).status).toBe(422);
+    expect((await update()).status).toBe(200);
+    expect(await Booking.findById(bookingId)).toMatchObject({
+      contact:{name:"Saved Contact"},address:{notes:"Use side gate"},price:{totalMinor:12000}
+    });
+    await Booking.updateOne({_id:bookingId},{checkoutExpiresAt:new Date(0)});
+    expect((await update()).status).toBe(409);
+  });
+  it("resumes only the owner's matching open checkout in the final 30 minutes", async () => {
+    const checkout = await pending();
+    const open = {
+      ...checkout, payment_status: "unpaid", status: "open",
+      expires_at: Math.floor(Date.now() / 1000) + 600,
+      url: "https://checkout.stripe.com/test",
+    };
+    const row = await Booking.findByIdAndUpdate(bookingId, { checkoutExpiresAt: new Date(Date.now() + 600_000) });
+    const resume = () => startCheckout(request({bookingId}));
+    actor.role = "customer";
+    expect((await resume()).status).toBe(404);
+    expect(provider.retrieve).not.toHaveBeenCalled();
+    actor.id = String(row!.userId);
+    provider.retrieve.mockResolvedValueOnce(open);
+    expect(await (await resume()).json()).toEqual({url: open.url});
+    expect(provider.retrieve).toHaveBeenCalledWith("cs_stored");
+    for (const change of [{amount_total: 1},{status:"expired"},{metadata:{bookingId:"other"}},{status:"complete"}]) {
+      provider.retrieve.mockResolvedValueOnce({...open,...change});
+      expect((await resume()).status).toBe(409);
+    }
+    provider.retrieve.mockResolvedValueOnce(checkout);
+    expect(await (await resume()).json()).toEqual({confirmReference:row!.reference});
+    await Booking.updateOne({_id:bookingId},{slotReleasedAt:new Date()});
+    expect((await resume()).status).toBe(409);
+    expect(provider.checkout).not.toHaveBeenCalled();
+    expect(await Payment.countDocuments({bookingId})).toBe(1);
+  });
   it("recovers missed checkout events for staff and handles a webhook replay once", async () => {
     const checkout = await pending();
     provider.retrieve.mockResolvedValue(checkout);
@@ -1222,6 +1419,7 @@ describe("passwordless driver applications and approval access", () => {
     contract: true,
   };
   async function approvePendingDriver() {
+    await UploadAsset.create(Array.from({length:8},(_,index)=>({_id:String(index+1).repeat(24),publicId:"driver/"+index,ownerId:driverId,purpose:"driver_document"})));
     await User.updateOne(
       { _id: driverId },
       { $set: { driverPasswordPending: true } },
@@ -1232,7 +1430,7 @@ describe("passwordless driver applications and approval access", () => {
       {
         $set: {
           status: "submitted",
-          hasFullUkLicence: true,
+          hasFullUkLicence: true, vehicleTaxConfirmed:true,vehicleRegistration:"TEST123",
           documents: [
             "identity",
             "licence",

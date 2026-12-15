@@ -17,6 +17,28 @@ describe("GBP pricing", () => {
     expect(quote.vatMinor).toBe(1180);
     expect(quote.totalMinor).toBe(7080);
   });
+  it("itemises access, handling and area charges once before VAT", () => {
+    const quote = priceEstimate(
+      {
+        kind: "load",
+        postcode: "SW1A 1AA",
+        loadKey: "mini",
+        stairs: true,
+        longCarry: true,
+        specialHandling: true,
+      },
+      500,
+      { vatIncluded: false, vatRate: 0.2 },
+    );
+    expect(quote.surcharges).toEqual({
+      stairs: 2000,
+      longCarry: 1500,
+      specialHandling: 2500,
+      area: 500,
+    });
+    expect(quote.surchargeMinor).toBe(6500);
+    expect(quote.totalMinor).toBe(14880);
+  });
   it("adds individual items", () => {
     const q = priceEstimate({
       kind: "items",

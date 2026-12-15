@@ -2,9 +2,9 @@ import { AdminResource } from "@/components/admin-resource";
 export default function Page() {
   return (
     <AdminResource
-      title="Load price book"
+      title="Load prices and handling extras"
       name="tariffs"
-      fields={["key", "title", "priceMinor", "active"]}
+      fields={["service", "key", "title", "priceMinor", "active"]}
       editable={true}
     />
   );

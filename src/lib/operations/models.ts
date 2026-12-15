@@ -235,6 +235,7 @@ const NotificationSchema = new Schema(
     message: String,
     href: String,
     templateVersion: { type: Number, default: 1 },
+    deliveryDeadline: Date,
     status: {
       type: String,
       enum: ["pending", "sending", "sent", "failed"],
@@ -246,7 +247,7 @@ const NotificationSchema = new Schema(
     sentAt: Date,
     readAt: Date,
   },
-  timestamps,
+  { timestamps: true },
 );
 const PolicySchema = new Schema(
   {
@@ -272,6 +273,7 @@ const IssueSchema = new Schema(
     bookingId: ref("Booking"),
     ownerId: ref("User"),
     openedBy: ref("User"),
+    payoutId: ref("Payout"),
     kind: String,
     note: String,
     status: { type: String, enum: ["open", "resolved"], default: "open" },
@@ -282,6 +284,16 @@ const IssueSchema = new Schema(
     resolvedAt: Date,
   },
   timestamps,
+);
+IssueSchema.index(
+  { payoutId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      payoutId: { $type: "objectId" },
+      status: "open",
+    },
+  },
 );
 export const DriverApplication =
   (models.DriverApplication as

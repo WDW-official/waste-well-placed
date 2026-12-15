@@ -31,6 +31,19 @@ export const driverRegistrationSchema = z
     }
   });
 
+export const coveragePrompt =
+  "Enter up to 60 UK postcode districts or full postcodes, separated by commas. For example, SW1A, E1 6AN.";
+const coverageDistrict = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .transform((value) =>
+    postcode.safeParse(value).success
+      ? value.replace(/\s/g, "").slice(0, -3)
+      : value,
+  )
+  .pipe(z.string().regex(/^(?:GIR|[A-Z]{1,2}\d[A-Z\d]?)$/, coveragePrompt));
+
 export const applicationSchema = z
   .object({
     legalName: z.string().trim().min(2).max(100),
@@ -63,15 +76,9 @@ export const applicationSchema = z
     carrierRelationship: z.string().min(2).max(300),
     carrierExpiresAt: date,
     coveragePrefixes: z
-      .array(
-        z
-          .string()
-          .trim()
-          .toUpperCase()
-          .regex(/^[A-Z]{1,2}\d[A-Z\d]?$/),
-      )
-      .min(1)
-      .max(60),
+      .array(coverageDistrict)
+      .min(1, coveragePrompt)
+      .max(60, coveragePrompt),
     wasteTypes: z
       .array(
         z.enum(["mixed", "furniture", "garden", "construction", "appliances"]),

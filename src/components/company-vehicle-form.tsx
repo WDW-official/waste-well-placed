@@ -107,6 +107,8 @@ export function CompanyVehicleForm({
                 key={kind}
                 label={kind.replaceAll("_", " ")}
                 purpose="driver_document"
+                required
+                uploadType={kind.startsWith("vehicle_") ? "photo" : "document"}
                 value={documents[kind] ?? []}
                 onChange={(ids) =>
                   setDocuments((current) => ({ ...current, [kind]: ids }))

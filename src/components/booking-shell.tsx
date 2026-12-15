@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Check } from "lucide-react";
+import { AccountMenu } from "./account-menu";
 import { BookingBack } from "@/components/booking-back";
 
 export function BookingShell({
@@ -28,18 +29,22 @@ export function BookingShell({
         <div className="booking-header-inner">
           <BookingBack fallback={back} />
           <span>{steps[step] || "Photo quote"}</span>
-          <Link
-            href="/"
-            className="booking-wordmark"
-            aria-label="Waste Well Placed home"
-          >
-            <Image
-              src="https://res.cloudinary.com/cfgipbsv/image/upload/v1794313846/Waste_Well_Placed_Logo.png"
-              alt="Waste Well Placed"
-              width={1448}
-              height={1086}
-            />
-          </Link>
+          <div className="booking-identity">
+            <Link
+              href="/"
+              className="booking-wordmark"
+              aria-label="Waste Well Placed home"
+            >
+              <Image
+                src="/images/wwp-wordmark.webp"
+                unoptimized
+                alt="Waste Well Placed"
+                width={1448}
+                height={1086}
+              />
+            </Link>
+            <AccountMenu compact />
+          </div>
         </div>
         <div
           className="booking-progress"

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-export function usePriceCatalog<T>(kind: "loads" | "items") {
+export function usePriceCatalog<T>(kind: "loads" | "items" | "extras") {
   const [data, setData] = useState<T[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);

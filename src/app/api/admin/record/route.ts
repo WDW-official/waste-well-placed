@@ -15,7 +15,8 @@ import { ok, fail, errorResponse, ensureSameOrigin } from "@/lib/http";
 import { z } from "zod";
 import mongoose from "mongoose";
 import { Tariff, Review } from "@/lib/workflow-models";
-import { adminRecordSchemas } from "@/lib/admin-records";
+import { isExtraTariff } from "@/lib/collection-extras";
+import { money, adminRecordSchemas } from "@/lib/admin-records";
 import { adminEditableFields } from "@/lib/admin-resource-fields";
 const models: Record<string, Model<unknown>> = {
   bookings: Booking,
@@ -85,7 +86,13 @@ export async function PATCH(req: Request) {
           409,
         );
     }
-    if (name in adminRecordSchemas) {
+    if (
+      name === "tariffs" &&
+      "key" in existing &&
+      isExtraTariff(existing.key)
+    ) {
+      z.object({ priceMinor: money }).strict().parse(patch);
+    } else if (name in adminRecordSchemas) {
       const schema =
         adminRecordSchemas[name as keyof typeof adminRecordSchemas];
       const value = { ...(existing as Record<string, unknown>), ...patch };

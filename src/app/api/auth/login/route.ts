@@ -10,8 +10,13 @@ export async function POST(req: Request) {
   if (!ensureSameOrigin(req)) return fail("Invalid origin", 403);
   let stage = "request validation";
   try {
-    const { email, password } = z
-      .object({ email: z.string().email(), password: z.string().max(120) })
+    const { email, password, remember, checkout } = z
+      .object({
+        email: z.string().trim().email(),
+        password: z.string().max(120),
+        remember: z.boolean().optional(),
+        checkout: z.boolean().optional(),
+      })
       .parse(await req.json());
     stage = "server configuration";
     requireLoginConfiguration();
@@ -27,11 +32,18 @@ export async function POST(req: Request) {
     if (
       !user ||
       user.driverPasswordPending ||
+      (checkout && !["customer", "business"].includes(user.role)) ||
       !(await bcrypt.compare(password, user.passwordHash))
     )
       return fail("Invalid email or password", 401);
     stage = "session creation";
-    await createSession({ id: String(user.id), role: user.role });
+    await createSession({
+      id: String(user.id),
+      role: user.role,
+      ...(user.role === "customer"
+        ? { remember, sessionVersion: user.sessionVersion ?? 0 }
+        : {}),
+    });
     return ok({
       user: {
         id: String(user.id),

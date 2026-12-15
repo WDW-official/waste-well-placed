@@ -13,7 +13,8 @@ export function Footer() {
             aria-label="Waste Well Placed home"
           >
             <Image
-              src="https://res.cloudinary.com/cfgipbsv/image/upload/v1794313846/Waste_Well_Placed_Logo.png"
+              src="/images/wwp-wordmark.webp"
+              unoptimized
               alt="Waste Well Placed"
               width={1448}
               height={1086}

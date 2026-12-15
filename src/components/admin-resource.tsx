@@ -11,6 +11,8 @@ import { AdminPage } from "./admin-page";
 import { toast } from "sonner";
 import { SkeletonBlock, TableRowsSkeleton } from "./admin-skeleton";
 import { resourceFields } from "@/lib/admin-resource-fields";
+import { isExtraTariff } from "@/lib/collection-extras";
+import { getLoad } from "@/lib/constants";
 import { gbp } from "@/lib/utils";
 type Row = AdminRow;
 export function AdminResource({
@@ -44,7 +46,21 @@ export function AdminResource({
         });
         const j = await r.json();
         if (!r.ok) throw Error(j.error);
-        setRows(j.rows);
+        setRows(
+          name === "tariffs"
+            ? j.rows.map((row: Row) => {
+                if (isExtraTariff(row.key))
+                  return { ...row, service: "Handling extras" };
+                const load = getLoad(String(row.key));
+                const service = {
+                  "general-waste": "Rubbish clearance",
+                  "garden-waste": "Garden waste",
+                  "construction-waste": "Construction waste",
+                }[load?.service ?? ""];
+                return { ...row, service: service ?? "—" };
+              })
+            : j.rows,
+        );
         setCanCreate(j.canCreate === true);
         setEditableFields(j.editableFields ?? []);
         setCount(j.count);
@@ -68,6 +84,19 @@ export function AdminResource({
       {editable && editableFields.includes("priceMinor") && (
         <p className="muted text-sm mb-5">
           Prices are in pounds (£). Select a price to change it, or use Edit.
+          {name === "tariffs" && (
+            <button
+              className="ml-2 underline"
+              type="button"
+              onClick={() =>
+                setFilter(filter === "Handling extras" ? "" : "Handling extras")
+              }
+            >
+              {filter === "Handling extras"
+                ? "Show all prices"
+                : "Show handling extras"}
+            </button>
+          )}
         </p>
       )}
       {canCreate ? (
@@ -211,7 +240,13 @@ export function AdminResource({
           title={title}
           row={selection.row}
           fields={fields}
-          editableFields={editable ? editableFields : []}
+          editableFields={
+            editable
+              ? name === "tariffs" && isExtraTariff(selection.row.key)
+                ? editableFields.filter((field) => field === "priceMinor")
+                : editableFields
+              : []
+          }
           initialMode={selection.mode}
           onClose={() => setSelection(null)}
           onSaved={() => load()}

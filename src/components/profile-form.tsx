@@ -22,6 +22,7 @@ export function ProfileForm({ name, phone }: { name: string; phone: string }) {
             { name: data.get("name"), phone: value },
             "PATCH",
           );
+          window.dispatchEvent(new Event("wwp-session-change"));
           setMessage("Profile updated.");
           router.refresh();
         } catch (error) {

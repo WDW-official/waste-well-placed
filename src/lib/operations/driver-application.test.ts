@@ -45,6 +45,13 @@ const application = {
 };
 
 describe("application-first driver eligibility", () => {
+  it("stores districts for both full postcodes and outward codes", () => {
+    const result = applicationSchema.parse({
+      ...application,
+      coveragePrefixes: [" sw1a 1aa ", "e16an", "n1", "M60"],
+    });
+    expect(result.coveragePrefixes).toEqual(["SW1A", "E1", "N1", "M60"]);
+  });
   it("accepts an application start without a password or an owned van", () => {
     expect(driverRegistrationSchema.parse(registration)).toMatchObject({
       ownsVan: false,

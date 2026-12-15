@@ -1,17 +1,76 @@
+import {
+  driverDocuments,
+  reviewOptions,
+  reviewChecks,
+} from "@/lib/operations/driver-review";
+import type { ClientSession } from "mongoose";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { DriverApplication, OperationsPolicy } from "@/lib/operations/models";
+import {
+  DriverApplication,
+  OperationsPolicy,
+  UploadAsset,
+  Assignment,
+} from "@/lib/operations/models";
 import {
   requireUser,
   requireCondition,
   decryptIdentity,
 } from "@/lib/operations/security";
 import { checksSchema, objectId } from "@/lib/operations/validation";
-import { eligibilityProblems } from "@/lib/operations/policy";
-import { audit, notify } from "@/lib/operations/events";
+import { driverProfileProblems } from "@/lib/operations/policy";
+import { audit, notify, notifyStaff } from "@/lib/operations/events";
 import { queueDriverAccess } from "@/lib/operations/driver-access";
 import { User } from "@/lib/models";
 import { ensureSameOrigin, fail, ok, errorResponse } from "@/lib/http";
+type Applicant = NonNullable<Awaited<ReturnType<typeof readApplicant>>>;
+function readApplicant(id: string) {
+  return DriverApplication.findById(id).lean().exec();
+}
+async function blockers(app: Applicant, session?: ClientSession) {
+  const policy = await OperationsPolicy.findOne({ key: "operations" }).session(
+    session ?? null,
+  );
+  const issues = driverProfileProblems(
+    app,
+    new Date(),
+    policy?.minAge,
+    policy?.maxPoints,
+  );
+  if (!policy?.approved)
+    issues.unshift("The owner must approve the operations policy.");
+  if (app.hasFullUkLicence !== true)
+    issues.push("Confirm a full UK driving licence.");
+  if (
+    !app.capacityM3 ||
+    !app.capacityKg ||
+    !app.vehicleTaxConfirmed ||
+    !app.vehicleRegistration
+  )
+    issues.push(
+      app.ownsVan === false
+        ? "Assign a checked company vehicle."
+        : "Confirm vehicle registration, tax and capacity.",
+    );
+  const assets = await UploadAsset.find({
+    _id: { $in: app.documents.map((d) => d.assetId) },
+    ownerId: app.userId,
+    purpose: "driver_document",
+    deletedAt: { $exists: false },
+  })
+    .select("_id")
+    .session(session ?? null)
+    .lean();
+  const ids = new Set(assets.map((a) => String(a._id)));
+  for (const [kind, label] of Object.entries(driverDocuments)) {
+    const doc = app.documents.find((d) => d.kind === kind);
+    if (!doc || !ids.delete(String(doc.assetId)))
+      issues.push(label + " needs a separate, available upload.");
+    else if (doc.expiresAt && doc.expiresAt.getTime() <= Date.now())
+      issues.push(label + " has expired.");
+  }
+  return issues;
+}
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -19,9 +78,7 @@ export async function GET(
   try {
     await requireUser("drivers");
     await connectDB();
-    const application = await DriverApplication.findById(
-      objectId.parse((await params).id),
-    ).lean();
+    const application = await readApplicant(objectId.parse((await params).id));
     requireCondition(application, "Application not found", 404);
     const account = await User.findById(application.userId)
       .select("email name driverPasswordPending")
@@ -44,7 +101,18 @@ export async function GET(
         String(application._id),
       );
     }
-    return ok({ application, account, drivingCheck });
+    requireCondition(account, "Driver account not found", 404);
+    const live = await Assignment.exists({
+      driverId: application.userId,
+      live: true,
+    });
+    return ok({
+      application: { ...application, draft: undefined },
+      account,
+      drivingCheck,
+      blockers: await blockers(application),
+      live: !!live,
+    });
   } catch (error) {
     return errorResponse(error);
   }
@@ -69,7 +137,7 @@ export async function PATCH(
           "suspended",
         ]),
         version: z.number().int().nonnegative(),
-        note: z.string().min(5).max(2000),
+        note: z.string().trim().min(5).max(2000),
         checks: checksSchema,
       })
       .parse(await req.json());
@@ -89,31 +157,26 @@ export async function PATCH(
         "You cannot review your own driver profile",
         403,
       );
-      const policy = await OperationsPolicy.findOne({
-        key: "operations",
-      }).session(session);
+      requireCondition(
+        reviewOptions(driver.status).includes(data.status),
+        "Choose a valid decision for the current application stage.",
+        409,
+      );
       if (data.status === "active") {
+        const issues = await blockers(driver.toObject(), session);
+        for (const check of reviewChecks)
+          if (!data.checks[check])
+            issues.push("Complete the " + check + " check.");
+        requireCondition(!issues.length, issues.join(" "));
+      }
+      if (driver.status === "active" && data.status !== "suspended") {
         requireCondition(
-          policy?.approved,
-          "Owner must approve the operational eligibility policy first",
-        );
-        const problems = eligibilityProblems(
-          { ...driver.toObject(), checks: data.checks },
-          new Date(),
-          policy.minAge,
-          policy.maxPoints,
-        );
-        requireCondition(!problems.length, problems.join("; "));
-        requireCondition(
-          driver.documents.length >= 8,
-          "Required documents are missing",
-        );
-        requireCondition(
-          driver.documents.every(
-            (document) =>
-              !document.expiresAt || document.expiresAt.getTime() > Date.now(),
-          ),
-          "An uploaded document has expired",
+          !(await Assignment.exists({
+            driverId: driver.userId,
+            live: true,
+          }).session(session)),
+          "Resolve the live assignment before requesting changes.",
+          409,
         );
       }
       const changed = await DriverApplication.updateOne(
@@ -146,12 +209,41 @@ export async function PATCH(
       const account = await User.findById(driver.userId)
         .session(session)
         .lean();
-      if (data.status === "active" && account?.driverPasswordPending) {
+      requireCondition(
+        account?.role === "driver",
+        "Driver account unavailable",
+        409,
+      );
+      if (data.status === "suspended") {
+        const live = await Assignment.findOne({
+          driverId: driver.userId,
+          live: true,
+        }).session(session);
+        if (live)
+          await notifyStaff(
+            "suspension:" + id + ":" + data.version,
+            "dispatch_attention",
+            String(live.bookingId),
+            "Driver suspended during a live assignment. Review the collection immediately.",
+            "/admin/jobs/" + live.bookingId,
+            session,
+          );
+      }
+      if (data.status === "more_information" && account.driverPasswordPending) {
+        await queueDriverAccess(
+          String(driver.userId),
+          account.email,
+          "application",
+          session,
+          data.note,
+        );
+      } else if (data.status === "active" && account.driverPasswordPending) {
         await queueDriverAccess(
           String(driver.userId),
           account.email,
           "password_setup",
           session,
+          data.note,
         );
       } else
         await notify(
@@ -163,7 +255,7 @@ export async function PATCH(
             email: account?.email,
             subject: "Your driver application has an update",
             message: `Application status: ${data.status.replaceAll("_", " ")}. ${data.note}`,
-            href: "/driver",
+            href: "/driver/apply",
           },
           session,
         );

@@ -9,9 +9,17 @@ export async function POST(req: Request) {
   try {
     const session = await getSession();
     if (!session) return fail("Log in to reserve a collection slot", 401);
-    const { slotId } = z
-      .object({ slotId: z.string().regex(/^[a-f0-9]{24}$/i) })
+    const { slotId, email } = z
+      .object({
+        slotId: z.string().regex(/^[a-f0-9]{24}$/i),
+        email: z.string().trim().email().toLowerCase().optional(),
+      })
       .parse(await req.json());
+    if (email && email !== session.email.toLowerCase())
+      return fail(
+        "Sign in with the collection email to reserve this slot.",
+        403,
+      );
     await connectDB();
     await releaseExpiredHolds();
     const db = await connectDB();

@@ -16,6 +16,7 @@ import {
   isSpecialistLoadService,
   loadBookingHref,
 } from "@/lib/constants";
+import { AccountMenu, DrawerAccount } from "./account-menu";
 import { useBasket } from "./basket";
 
 export function Header() {
@@ -71,7 +72,8 @@ export function Header() {
           </button>
           <Link href="/" aria-label="Waste Well Placed home" className="brand">
             <Image
-              src="https://res.cloudinary.com/cfgipbsv/image/upload/v1794313846/Waste_Well_Placed_Logo.png"
+              src="/images/wwp-wordmark.webp"
+              unoptimized
               alt="Waste Well Placed"
               width={1448}
               height={1086}
@@ -79,7 +81,7 @@ export function Header() {
             />
           </Link>
           <nav className="header-nav" aria-label="Main navigation">
-            <details className="nav-dropdown">
+            <details className="nav-dropdown" name="site-dropdown">
               <summary>
                 Our services <ChevronDown size={15} />
               </summary>
@@ -107,9 +109,7 @@ export function Header() {
             <Link href="/work-with-us">Work with us</Link>
           </nav>
           <div className="header-actions">
-            <Link href="/login" className="btn btn-outline login-link">
-              Log in
-            </Link>
+            <AccountMenu />
             <Link href="/contact" className="btn btn-primary header-contact">
               Contact us <ArrowRight size={17} />
             </Link>
@@ -140,7 +140,8 @@ export function Header() {
           <div className="drawer-top">
             <Link href="/" onClick={close}>
               <Image
-                src="https://res.cloudinary.com/cfgipbsv/image/upload/v1794313846/Waste_Well_Placed_Logo.png"
+                src="/images/wwp-wordmark.webp"
+                unoptimized
                 alt="Waste Well Placed"
                 width={1448}
                 height={1086}
@@ -151,6 +152,7 @@ export function Header() {
             </button>
           </div>
           <nav aria-label="Mobile navigation">
+            <DrawerAccount close={close} />
             <Link className="drawer-service" href="/book/load" onClick={close}>
               <Image
                 src={SERVICE_IMAGES["general-waste"]}

@@ -48,7 +48,7 @@ export async function POST(req: Request) {
           key: `password-reset:${hashToken(token)}`,
           event: "password_reset",
           reference: String(user._id),
-          recipientId: String(user._id),
+          // The reset link is for the email inbox only.
           email,
           subject: "Reset your Waste Well Placed password",
           message:

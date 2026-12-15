@@ -1,3 +1,4 @@
+import { expireOffers } from "@/lib/operations/dispatch";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import {
@@ -22,6 +23,7 @@ export async function PATCH(req: Request) {
       .object({ online: z.boolean(), until: z.string().datetime().optional() })
       .parse(await req.json());
     await connectDB();
+    await expireOffers({ driverId: user.id });
     const driver = await DriverApplication.findOne({ userId: user.id });
     const policy = await OperationsPolicy.findOne({ key: "operations" });
     requireCondition(driver, "Application not found", 404);
@@ -49,14 +51,20 @@ export async function PATCH(req: Request) {
         409,
       );
     }
-    await DriverApplication.updateOne(
-      { _id: driver._id },
+    const changed = await DriverApplication.updateOne(
+      { _id: driver._id, version: driver.version },
       {
+        $inc: { version: 1 },
         $set: {
           online: data.online,
           availableUntilAt: data.online ? new Date(data.until!) : null,
         },
       },
+    );
+    requireCondition(
+      changed.matchedCount,
+      "Availability changed. Refresh and try again.",
+      409,
     );
     return ok({ updated: true });
   } catch (error) {

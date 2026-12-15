@@ -19,7 +19,11 @@ import {
   availableForJob,
 } from "@/lib/operations/policy";
 import { requireUser, requireCondition } from "@/lib/operations/security";
-import { createOffer, releaseOffer } from "@/lib/operations/dispatch";
+import {
+  createOffer,
+  releaseOffer,
+  expireOffers,
+} from "@/lib/operations/dispatch";
 import { ownAssets } from "@/lib/operations/assets";
 import { audit, notify } from "@/lib/operations/events";
 import { ok, fail, errorResponse, ensureSameOrigin } from "@/lib/http";
@@ -32,6 +36,7 @@ export async function GET(
     requireCondition(backoffice(user.role), "Staff access required", 403);
     const id = objectId.parse((await params).id);
     await connectDB();
+    await expireOffers({ bookingId: id });
     const booking = await Booking.findById(id).lean();
     requireCondition(booking, "Job not found", 404);
     const quote = booking.quoteId
@@ -235,6 +240,25 @@ export async function POST(
           { session },
         );
         requireCondition(changed.modifiedCount, "Issue already resolved", 409);
+        if (
+          issue.openedBy &&
+          (await Assignment.exists({
+            bookingId: id,
+            driverId: issue.openedBy,
+          }).session(session))
+        )
+          await notify(
+            {
+              key: "resolution:" + issue._id,
+              event: "issue_resolved",
+              recipientId: String(issue.openedBy),
+              reference: id,
+              subject: "Your reported issue was resolved",
+              message: data.note,
+              href: "/driver",
+            },
+            session,
+          );
         await audit(
           user.id,
           "issue.resolved",

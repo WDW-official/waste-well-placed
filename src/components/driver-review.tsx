@@ -4,6 +4,7 @@ import { AdminSkeleton } from "./admin-skeleton";
 import { useEffect, useState } from "react";
 import { api, localDate } from "@/lib/operations/client";
 import { CompanyVehicleForm } from "./company-vehicle-form";
+import { reviewOptions, reviewChecks } from "@/lib/operations/driver-review";
 import { Select } from "@/components/select";
 type Application = {
   _id: string;
@@ -43,12 +44,15 @@ type Application = {
 export function DriverReview({ id }: { id: string }) {
   const [data, setData] = useState<{
     application: Application;
+    blockers: string[];
+    live: boolean;
     account: { name: string; email: string; driverPasswordPending?: boolean };
     drivingCheck?: { licenceLastEight: string; dvlaCheckCode: string };
   } | null>(null);
   const [checks, setChecks] = useState<Record<string, boolean>>({});
-  const [status, setStatus] = useState("driving_review");
+  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function load(identity = false) {
     try {
@@ -56,7 +60,13 @@ export function DriverReview({ id }: { id: string }) {
         `/api/admin/drivers/${id}${identity ? "?identity=1" : ""}`,
       );
       setData(result);
-      setChecks(result.application.checks ?? {});
+      if (
+        !identity ||
+        result.application.version !== data?.application.version
+      ) {
+        setChecks(result.application.checks ?? {});
+        setStatus("");
+      }
     } catch (failure) {
       setError(
         failure instanceof Error
@@ -75,6 +85,12 @@ export function DriverReview({ id }: { id: string }) {
       <AdminSkeleton variant="details" label="Loading application" />
     );
   const app = data.application;
+  const pending = reviewChecks.filter((key) => !checks[key]);
+  const disabled =
+    busy ||
+    !status ||
+    (status === "active" && (pending.length > 0 || data.blockers.length > 0)) ||
+    (data.live && app.status === "active" && status === "more_information");
   return (
     <div className="platform-stack">
       <section className="platform-card">
@@ -82,6 +98,9 @@ export function DriverReview({ id }: { id: string }) {
           {app.status.replaceAll("_", " ")}
         </span>
         <h2>{app.legalName ?? data.account.name}</h2>
+        {app.reviewNotes && (
+          <p className="platform-notice">Last review · {app.reviewNotes}</p>
+        )}
         <p>
           {data.account.email} · {app.phone} · {app.basedIn} · {app.postcode}
         </p>
@@ -176,121 +195,156 @@ export function DriverReview({ id }: { id: string }) {
           ))}
         </div>
       </section>
-      {app.ownsVan === false && app.status !== "active" && (
-        <CompanyVehicleForm
-          id={id}
-          version={app.version}
-          onSaved={() => load()}
-        />
-      )}
-      <form
-        className="platform-card platform-form"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setBusy(true);
-          setError("");
-          const form = new FormData(event.currentTarget);
-          try {
-            await api(
-              `/api/admin/drivers/${id}`,
-              {
-                status,
-                version: app.version,
-                note: String(form.get("note")),
-                checks: Object.fromEntries(
-                  [
-                    "identity",
-                    "licence",
-                    "insurance",
-                    "carrier",
-                    "vehicle",
-                    "contract",
-                  ].map((key) => [key, !!checks[key]]),
-                ),
-              },
-              "PATCH",
-            );
-            await load();
-          } catch (failure) {
-            setError(
-              failure instanceof Error ? failure.message : "Review failed",
-            );
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <h2>Human review</h2>
-        {data.account.driverPasswordPending && (
-          <p className="platform-notice">
-            This applicant has no password yet. Approval and activation queues
-            an email with a secure password-setup link.
-          </p>
+      {app.ownsVan === false &&
+        [
+          "submitted",
+          "driving_review",
+          "compliance_review",
+          "vehicle_review",
+          "expired",
+        ].includes(app.status) && (
+          <CompanyVehicleForm
+            id={id}
+            version={app.version}
+            onSaved={() => load()}
+          />
         )}
-        <p>
-          Check the original documents and appropriate registers before
-          confirming each check. No driver can approve themselves.
+      {app.status === "draft" ? (
+        <p className="platform-notice">
+          Awaiting submission. Review begins when the driver submits the
+          application.
         </p>
-        {[
-          "identity",
-          "licence",
-          "insurance",
-          "carrier",
-          "vehicle",
-          "contract",
-        ].map((key) => (
-          <label className="platform-checkbox" key={key}>
-            <input
-              type="checkbox"
-              checked={!!checks[key]}
-              onChange={(event) =>
-                setChecks({ ...checks, [key]: event.target.checked })
-              }
-            />
-            {key} checked and accepted
-          </label>
-        ))}
-        <label>
-          Decision
-          <Select
-            value={status}
-            onValueChange={setStatus}
-            options={[
-              "driving_review",
-              "vehicle_review",
-              "compliance_review",
-              "more_information",
-              "rejected",
-              "active",
-              "suspended",
-            ].map((value) => ({
-              value,
-              label:
-                value === "active"
-                  ? "Approve and activate"
-                  : value.replaceAll("_", " "),
-            }))}
-          />
-        </label>
-        <label>
-          Reason / review notes
-          <ValidatedTextarea
-            className="input"
-            name="note"
-            minLength={5}
-            required
-            defaultValue={app.reviewNotes}
-          />
-        </label>
-        <button className="btn btn-primary" disabled={busy}>
-          Record review
-        </button>
-        {error && (
-          <p className="field-error" role="alert">
-            {error}
+      ) : (
+        <form
+          key={app.version}
+          className="platform-card platform-form"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (disabled) return;
+            setNotice("");
+            setBusy(true);
+            setError("");
+            const form = new FormData(event.currentTarget);
+            try {
+              await api(
+                `/api/admin/drivers/${id}`,
+                {
+                  status,
+                  version: app.version,
+                  note: String(form.get("note")),
+                  checks: Object.fromEntries(
+                    reviewChecks.map((key) => [key, !!checks[key]]),
+                  ),
+                },
+                "PATCH",
+              );
+              setNotice(
+                status === "active" && data.account.driverPasswordPending
+                  ? "Approved. A password setup email has been queued."
+                  : "Decision saved. The driver update has been queued.",
+              );
+              await load();
+            } catch (failure) {
+              setError(
+                failure instanceof Error ? failure.message : "Review failed",
+              );
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <h2>Driver approval</h2>
+          {notice && (
+            <p role="status" className="platform-notice">
+              {notice}
+            </p>
+          )}
+          {data.live && (
+            <p className="field-error">
+              Live assignment in progress. Suspension will pause work and alert
+              dispatch.
+            </p>
+          )}
+          <strong>{6 - pending.length} of 6 checks complete</strong>
+          {!!data.blockers.length && (
+            <div className="platform-notice">
+              <strong>Before approval</strong>
+              <ul className="list-disc pl-5">
+                {data.blockers.map((issue) => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {app.status === "more_information" && (
+            <p>
+              Waiting for the driver to resubmit. Requesting changes again sends
+              a fresh update.
+            </p>
+          )}
+          {data.account.driverPasswordPending && (
+            <p className="platform-notice">
+              {app.status === "active"
+                ? "Approved. Waiting for the driver to set their password."
+                : "Approval sends this applicant a single-use link to set their password."}
+            </p>
+          )}
+          <p>
+            Check the original documents and appropriate registers before
+            confirming each check. No driver can approve themselves.
           </p>
-        )}
-      </form>
+          {reviewChecks.map((key) => (
+            <label className="platform-checkbox" key={key}>
+              <input
+                type="checkbox"
+                checked={!!checks[key]}
+                onChange={(event) =>
+                  setChecks({ ...checks, [key]: event.target.checked })
+                }
+              />
+              {key} checked and accepted
+            </label>
+          ))}
+          <label>
+            Decision
+            <Select
+              value={status}
+              onValueChange={setStatus}
+              aria-label="Decision"
+              placeholder="Choose a decision"
+              options={reviewOptions(app.status).map((value) => ({
+                value,
+                label:
+                  value === "active"
+                    ? "Approve and activate"
+                    : value.replaceAll("_", " "),
+              }))}
+            />
+          </label>
+          <label>
+            Message to driver (included in their update)
+            <ValidatedTextarea
+              className="input"
+              name="note"
+              minLength={5}
+              required
+              maxLength={2000}
+            />
+          </label>
+          <button className="btn btn-primary" disabled={disabled}>
+            {busy
+              ? "Saving…"
+              : status === "active"
+                ? "Approve and activate"
+                : "Record review"}
+          </button>
+          {error && (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+      )}
     </div>
   );
 }

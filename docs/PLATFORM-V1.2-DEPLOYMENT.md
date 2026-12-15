@@ -69,6 +69,16 @@ All new financial values are integer GBP pence. The offer stores the original pa
 
 ## Scheduler and webhooks
 
+### Email delivery
+
+Set the production variables `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL`, `CRON_SECRET` and `EMAIL_SITE_URL=https://www.wastewellplaced.co.uk` in Vercel and redeploy. Use a verified sender. Keep credentials in the project environment. `EMAIL_SITE_URL` overrides the site origin for email links only.
+
+Sign-in codes go directly to Resend. Each new queued message is sent after the request finishes, except welcome emails which are attempted during registration. Temporary provider errors get one quick retry with the same idempotency key. New notifications also trigger a check for an older due message. The daily Vercel job calls `GET /api/operations/email` with the cron secret and processes up to four due emails. It does not run payments or other maintenance.
+
+Check **Admin → Notifications** for provider acceptance or retry an eligible message. The queue excludes direct sign-in codes. Records without a delivery deadline stay on hold. Access links must still match the account. Password links have a one-hour delivery window and other queued messages have a 24-hour window. If a link expires, request a new one. The daily job alone cannot guarantee retries within an hour.
+
+### Other maintenance
+
 Run an authenticated POST to `/api/operations/maintenance` every minute using `Authorization: Bearer <CRON_SECRET>`. It expires unanswered offers, takes timed-out availability offline, flags upcoming/expired documents and delivers a bounded outbox batch. Configure retries and monitor failed delivery records. Large-scale batching beyond the first 500 active profiles needs a cursor-based scheduler before scaling beyond this release.
 
 Stripe webhook events:
@@ -126,3 +136,11 @@ The owner configures and approves company details, VAT treatment and policy text
 Two missing local workflow secrets (`DRIVER_DATA_KEY` and `CRON_SECRET`) were generated locally without displaying their values. Copy the appropriate securely stored values into the deployment environment; do not regenerate a driver encryption key after real identity data has been encrypted. Real Stripe credentials, a verified notification sender, the production origin and a running maintenance schedule still require environment-specific configuration. Live payments, refunds and email delivery must be exercised in staging with authorised test accounts before launch.
 
 For an existing v1.2 deployment, use the narrow audit migration: run `npm run migrate:audit` to inspect the target database, take a backup, then explicitly run `npm run migrate:audit -- --apply`. It creates only the required audit-workflow collections/indexes, removes the obsolete hold TTL index, inserts missing price defaults without overwriting existing prices, and reconciles reservations. It does not re-run legacy crew conversion or driver approvals. Older v1.2 installations should still review the original platform migration separately if it has never been applied.
+
+### Driver workspace and approvals
+
+The daily GET on /api/operations/maintenance uses CRON_SECRET and processes driver expiries, reminders and stale offers. It never initiates refunds. Driver availability and job views also release stale offers on demand. The existing external POST worker still handles refunds and slot maintenance.
+
+For offer notifications configure DRIVER_PUSH_PUBLIC_KEY and DRIVER_PUSH_PRIVATE_KEY as a matching VAPID pair on the server. Keep the private key secret. Drivers opt in under Alerts on a supported HTTPS browser. Changing the key pair requires resubscribing. Email and workspace updates remain available without push.
+
+Travel opens one hour before a scheduled pickup. Maps uses the postcode district until acceptance. Drivers can reopen their profile under Application and renewals. This pauses availability until review. An expired driver with an existing assignment can submit new documents but cannot resume work without approval.

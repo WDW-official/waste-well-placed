@@ -5,9 +5,13 @@ export async function rateLimit(
   action: string,
   limit: number,
   windowSeconds = 3600,
+  scope: "ip" | "global" = "ip",
 ) {
   const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unavailable";
+    scope === "global"
+      ? "global"
+      : (req.headers.get("x-forwarded-for")?.split(",")[0].trim() ??
+        "unavailable");
   const bucket = Math.floor(Date.now() / (windowSeconds * 1000));
   const key = hashToken(
     `${process.env.SESSION_SECRET ?? "wwp"}:${action}:${ip}:${bucket}`,

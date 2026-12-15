@@ -8,6 +8,7 @@ export async function queueDriverAccess(
   email: string,
   purpose: "application" | "password_setup",
   session: ClientSession,
+  reviewMessage?: string,
 ) {
   const token = newToken();
   const changed = await User.updateOne(
@@ -39,11 +40,15 @@ export async function queueDriverAccess(
       subject:
         purpose === "password_setup"
           ? "Your driver application is approved — set your password"
-          : "Continue your driver application",
+          : reviewMessage
+            ? "Changes requested for your driver application"
+            : "Continue your driver application",
       message:
         purpose === "password_setup"
-          ? "Your driver application has been approved. Use the secure link to choose your password. The link expires in 48 hours and can be used once."
-          : "Use the secure link to return to your driver application without a password. The link expires in 48 hours and can be used once.",
+          ? (reviewMessage ? reviewMessage + " " : "") +
+            "Your driver application has been approved. Use the secure link to choose your password. The link expires in 48 hours and can be used once."
+          : (reviewMessage ? reviewMessage + " " : "") +
+            "Use the secure link to return to your driver application without a password. The link expires in 48 hours and can be used once.",
       href: `/driver/access?token=${token}&purpose=${purpose}`,
     },
     session,

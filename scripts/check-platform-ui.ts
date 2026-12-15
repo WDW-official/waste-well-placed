@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { cp, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { SignJWT } from "jose";
 import {
@@ -17,7 +18,7 @@ import {
   Slot,
   Post,
 } from "../src/lib/models";
-import { DriverApplication } from "../src/lib/operations/models";
+import { DriverApplication,OperationsPolicy,UploadAsset,Notification,Assignment,Evidence } from "../src/lib/operations/models";
 import { adminLinks } from "../src/lib/admin-links";
 async function main() {
   const project = resolve(process.argv[2] ?? ".");
@@ -70,10 +71,11 @@ async function main() {
       passwordHash: "not-a-login",
       role: "driver",
     });
+    const customerPassword = randomBytes(18).toString("hex");
     const customer = await User.create({
       name: "UI test customer",
       email: "customer@example.test",
-      passwordHash: "not-a-login",
+      passwordHash: await bcrypt.hash(customerPassword, 10),
       role: "customer",
     });
     const business = await User.create({
@@ -93,21 +95,35 @@ async function main() {
       { _id: business._id },
       { $set: { organizationId: organization._id } },
     );
-    const application = await DriverApplication.create({
+    await DriverApplication.create({
       userId: driver._id,
       legalName: "UI test applicant",
       status: "draft",
+      draft: {
+        legalName: "UI test applicant",
+        dateOfBirth: "1990-01-01",
+        basedIn: "London",
+        phone: "07700900123",
+        hasFullUkLicence: true,
+        ownsVan: false,
+        licenceCategories: ["B"],
+        licenceExpiresAt: "2035-01-01",
+        yearsHeld: 10,
+        carrierReference: "TEST-CARRIER",
+        carrierRelationship: "Company review",
+        carrierExpiresAt: "2035-01-01",
+      },
     });
     const submittedApplicant = await User.create({
       name: "Applicant awaiting review",
-      email: "submitted-driver@example.test",
+      email: "submitted-driver@example.test", driverPasswordPending:true,
       passwordHash: "not-a-login",
       role: "driver",
     });
-    await DriverApplication.create({
+    const submittedApplication=await DriverApplication.create({
       userId: submittedApplicant._id,
       legalName: "Applicant awaiting review",
-      status: "submitted",
+      submittedAt:new Date(),status: "submitted",
     });
     const booking = await Booking.create({
       userId: customer._id,
@@ -118,6 +134,27 @@ async function main() {
       paymentStatus: "paid",
       price: { totalMinor: 12000, vatMinor: 2000 },
       scheduledAt: new Date(Date.now() + 86400_000),
+    });
+    const pendingBooking = await Booking.create({
+      reference: "UI-PENDING",
+      userId: customer._id,
+      idempotencyKey: "ui-pending",
+      status: "pending_payment",
+      paymentStatus: "pending",
+      kind:"load", loadKey:"small",stairs:true,
+      contact:{name:"Saved Customer",email:customer.email,phone:"07700 900123"},
+      address:{line1:"10 Saved Road",city:"London",postcode:"SW1A 1AA",notes:"Side gate"},
+      items:[{key:"small",title:"Small load",qty:1,unitMinor:11500}],
+      price: {totalMinor: 13500,surchargeMinor:2000,surcharges:{stairs:2000}},
+      scheduledAt: new Date(Date.now() + 2 * 86400_000),
+      checkoutExpiresAt: new Date(Date.now() + 3600_000),
+      createdAt: new Date(Date.now() - 300_000),
+    });
+    await Booking.create({
+      userId:customer._id, reference:"UI-EXPIRED",idempotencyKey:"ui-expired",
+      kind:"items",items:[{key:"chair",qty:2,title:"Chair",unitMinor:1900}],
+      longCarry:true,stairs:false,contact:pendingBooking.contact,address:pendingBooking.address,
+      price:{totalMinor:5300},checkoutExpiresAt:new Date(0),createdAt:new Date(Date.now()-86400_000),
     });
     await Quote.create({
       reference: "UI-TEST-QUOTE",
@@ -203,6 +240,19 @@ async function main() {
       throw Error(
         `Coverage route missing or not validating input: ${coverage.status}`,
       );
+    if (!process.env.UI_ONLY || process.env.UI_ONLY.split(",").includes("/admin/notifications")) {
+      // The UI server has no Resend key. Verify the actual Next.js after-response worker runs.
+      const reset = await fetch(origin + "/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({email: customer.email}),
+      });
+      if (!reset.ok) throw Error("Could not enqueue the test reset email");
+      const paused = "Queued email delivery paused until Resend is configured";
+      for (let n = 0; n < 50 && !logs.includes(paused); n++)
+        await new Promise((done) => setTimeout(done, 100));
+      if (!logs.includes(paused)) throw Error("Email worker did not run after the request");
+    }
     browser = await chromium.launch({ headless: true });
     const scenarios = [
       { path: "/", role: "public", userId: "" },
@@ -228,6 +278,7 @@ async function main() {
       ...["/portal/sites", "/portal/reports", "/portal/invoices"].map(
         (path) => ({ path, role: "business", userId: String(business._id) }),
       ),
+      ...["/account","/account/bookings","/account/documents","/account/profile"].map(path=>({path, role:"customer", userId:String(customer._id)})),
       {
         path: `/account/bookings/${booking._id}`,
         role: "customer",
@@ -244,7 +295,7 @@ async function main() {
         userId: String(owner._id),
       },
       {
-        path: `/admin/drivers/${application._id}`,
+        path: `/admin/drivers/${submittedApplication._id}`,
         role: "superadmin",
         userId: String(owner._id),
       },
@@ -255,11 +306,12 @@ async function main() {
       },
     ];
     let checks = 0;
+    let handlingPrice = 25;
     for (const width of [320, 375, 390, 1440]) {
       for (const scenario of scenarios.filter(
         (item) =>
           !process.env.UI_ONLY ||
-          process.env.UI_ONLY.split(",").includes(item.path),
+          process.env.UI_ONLY.split(",").includes(item.path) || (item.path.startsWith("/admin/drivers/") && process.env.UI_ONLY.split(",").includes("/admin/drivers")),
       )) {
         const context = await browser.newContext({
           viewport: { width, height: 900 },
@@ -319,8 +371,8 @@ async function main() {
                 loadKey: "mini",
                 selected: true,
                 postcode: "SW1A 1AA",
-                stairs: false,
-                longCarry: false,
+                stairs: true,
+                longCarry: true,
                 specialHandling: false,
                 address: {
                   line1: "10 Example Street",
@@ -335,12 +387,13 @@ async function main() {
             route.fulfill({
               json: {
                 estimate: {
-                  subtotalMinor: displayedPrice,
-                  surchargeMinor: 0,
+                  subtotalMinor: displayedPrice - 3500,
+                  surcharges: { stairs: 2000, longCarry: 1500, area: 0, specialHandling: 0 },
+                  surchargeMinor: 3500,
                   vatMinor: 0,
                   totalMinor: displayedPrice,
                   lines: [
-                    { title: "Mini load", qty: 1, unitMinor: displayedPrice },
+                    { title: "Mini load", qty: 1, unitMinor: displayedPrice - 3500 },
                   ],
                 },
               },
@@ -462,6 +515,62 @@ async function main() {
             throw Error("Homepage banner must link to the booking flow");
           await banner.screenshot({ path: resolve(output, `${width}-homepage-banner.png`) });
         }
+        if(scenario.path==="/admin/drivers"){
+          await page.getByRole("link",{name:"Applicant awaiting review"}).waitFor();
+          const filter=page.getByRole("combobox",{name:"Filter by status"});
+          if((await filter.boundingBox())!.width<120)throw Error("Driver status filter is clipped");
+        }
+        if (scenario.path.startsWith("/admin/drivers/")) {
+          await page.getByText("Before approval",{exact:true}).waitFor();
+          await page.getByRole("combobox",{name:"Decision"}).click();
+          await page.getByRole("option",{name:"Approve and activate"}).click();
+          if(await page.getByRole("button",{name:"Approve and activate"}).isEnabled())throw Error("Incomplete application can be activated");
+          if(width===1440){
+            const kinds=["identity","licence","insurance","carrier","vehicle_front","vehicle_side","vehicle_load","mot"];
+            const future=new Date(Date.now()+365*86400000);
+            const files=await UploadAsset.create(kinds.map(kind=>({ownerId:submittedApplicant._id,purpose:"driver_document",publicId:"test-approval/"+kind})));
+            await OperationsPolicy.updateOne({key:"operations"},{$set:{approved:true,minAge:21,maxPoints:6}},{upsert:true});
+            await DriverApplication.updateOne({_id:submittedApplication._id},{$set:{
+              dateOfBirth:new Date("1990-01-01"),points:0,disqualified:false,hasFullUkLicence:true,
+              ownsVan:true,vehicleTaxConfirmed:true,vehicleRegistration:"UI123",capacityM3:3,capacityKg:500,
+              licenceExpiresAt:future,insuranceExpiresAt:future,carrierExpiresAt:future,motExpiresAt:future,
+              documents:files.map((file,i)=>({kind:kinds[i],assetId:file._id}))
+            }});
+            await page.reload();
+            await page.getByRole("combobox",{name:"Decision"}).click();
+            await page.getByRole("option",{name:"Approve and activate"}).click();
+            const checks=page.getByRole("checkbox",{name:/checked and accepted/});
+            for(let n=0;n<6;n++)await checks.nth(n).check();
+            await page.locator('textarea[name="note"]').fill("All records checked");
+            await page.getByRole("button",{name:"Approve and activate"}).click();
+            await page.getByText(/Approved. A password setup email has been queued/).waitFor();
+            if(!await Notification.exists({recipientId:submittedApplicant._id,event:"driver_password_setup"}))throw Error("Approval did not queue setup");
+          }
+        }
+        if (scenario.path==="/driver"){
+          for(const name of ["Jobs","Earnings","Alerts","Profile","Home"]){
+            await page.getByRole("navigation",{name:"Driver workspace"}).getByRole("button",{name,exact:true}).click();
+            if(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1))throw Error("Driver tab overflows: "+name);
+          }
+          if(await page.locator("footer").count())throw Error("Public footer in driver app");
+          if(width===1440){
+            const future=new Date(Date.now()+365*86400000);
+            await OperationsPolicy.updateOne({key:"operations"},{$set:{approved:true,minAge:21,maxPoints:6}},{upsert:true});
+            await DriverApplication.updateOne({userId:driver._id},{$set:{status:"active",dateOfBirth:new Date("1990-01-01"),points:0,disqualified:false,hasFullUkLicence:true,
+              licenceExpiresAt:future,insuranceExpiresAt:future,carrierExpiresAt:future,motExpiresAt:future,
+              checks:{identity:true,licence:true,insurance:true,vehicle:true,carrier:true,contract:true}}});
+            const job=await Booking.create({reference:"UI-COLLECTION",idempotencyKey:"driver-ui-collection",status:"assigned",scheduledAt:new Date(),userId:customer._id,address:{postcode:"SW1A 1AA"}});
+            const assignment=await Assignment.create({bookingId:job._id,driverId:driver._id,offerMinor:3500,status:"accepted",acceptedAt:new Date(),facilityId:new mongoose.Types.ObjectId()});
+            await Booking.updateOne({_id:job._id},{assignmentId:assignment._id});
+            await page.reload();
+            await page.getByRole("button",{name:"Continue collection"}).click();
+            await page.locator('input[name="wasteDescription"]').fill("Furniture");
+            await page.getByText("Evidence saved",{exact:true}).waitFor();
+            await page.getByRole("button",{name:"Mark en route"}).click();
+            await page.getByRole("button",{name:"Mark arrived"}).waitFor();
+            if(!await Evidence.exists({assignmentId:assignment._id,wasteDescription:"Furniture"}))throw Error("Evidence lost on milestone");
+          }
+        }
         if (scenario.path === "/driver/apply" && scenario.userId) {
           const field = page.locator('input[name="postcode"]');
           await field.fill("bad");
@@ -469,6 +578,41 @@ async function main() {
           await page.getByText(/Enter a full UK postcode/).waitFor();
           await field.fill("SW1A 1AA");
           await page.getByText(/Enter a full UK postcode/).waitFor({ state: "hidden" });
+          const next = page.getByRole("button", { name: "Continue", exact: true });
+          await next.click();
+          await page.locator('[name="licenceLastEight"]').fill("TEST1234");
+          await page.locator('[name="dvlaCheckCode"]').fill("TEST-CODE");
+          await next.click();
+          await next.click();
+          await next.click();
+          const coverage = page.locator('[name="coveragePrefixes"]');
+          await coverage.fill("London");
+          await coverage.blur();
+          const hint = page.getByText(/Enter up to 60 UK postcode districts/);
+          await hint.waitFor();
+          await next.click();
+          await coverage.fill("sw1a 1aa, E1");
+          await hint.waitFor({ state: "hidden" });
+          await next.click();
+          const box = page.locator(".driver-upload").first();
+          await box.waitFor();
+          await next.click();
+          await page.getByText("Upload your document to continue.").first().waitFor();
+          let uploadCount = 0;
+          await page.route("**/api/uploads", (route) =>
+            route.fulfill({ json: { assetId: String(++uploadCount).repeat(24) } }),
+          );
+          for (const [index, action] of ["Upload", "Replace"].entries()) {
+            await box.getByText(action + " document").waitFor();
+            const chooser = page.waitForEvent("filechooser");
+            await box.click();
+            await (await chooser).setFiles({
+              name: "test.png", mimeType: "image/png", buffer: uploadBytes,
+            });
+            await page.locator(`a[href="/api/assets/${String(index + 1).repeat(24)}"]`).first().waitFor();
+          }
+          await page.getByRole("button", { name: "Remove Proof of identity" }).click();
+          await box.getByText("Upload document").waitFor();
         }
         if (scenario.path === "/driver/apply" && !scenario.userId) {
           const form = page.locator(".driver-start-card");
@@ -477,14 +621,17 @@ async function main() {
           await form.locator("button.btn-primary").click();
           await page.waitForFunction(() => {
             const fields = document.querySelectorAll(
-              '.driver-start-card [name="vehicleMakeModel"], .driver-start-card [name="vanSize"]',
+              '.driver-start-card [name="vehicleMakeModel"], .driver-start-card [role="combobox"][aria-label="What size is your van?"]',
             );
             return fields.length === 2 && Array.from(fields).every(
               (field) => getComputedStyle(field).borderTopColor === "rgb(180, 35, 24)",
             );
           });
           await form.getByText("Choose your van size.", { exact: true }).waitFor();
-          await form.locator('[name="vanSize"]').selectOption("Medium van");
+          await form.getByRole("combobox", {name:"What size is your van?"}).click();
+          await page.getByRole("option", {name:"Medium van", exact:true}).click();
+          if (await form.locator('[name="vanSize"]').inputValue() !== "Medium van")
+            throw Error("Van size was not included in the form");
           await form.getByText("Choose your van size.", { exact: true })
             .waitFor({ state: "hidden" });
         }
@@ -554,6 +701,10 @@ async function main() {
           releaseInitialPrices();
         }
         if (pricePage) {
+          if (!selectionPricePage) {
+            await page.getByText("+£20.00", { exact: true }).waitFor();
+            await page.getByText("+£15.00", { exact: true }).waitFor();
+          }
           await page
             .getByText(/£123\.45/)
             .first()
@@ -618,14 +769,28 @@ async function main() {
           await page.getByText(/Enter a complete phone number/).waitFor();
           await phone.fill("07700 900123");
           await page.getByText(/Enter a complete phone number/).waitFor({ state: "hidden" });
-          if (scenario.path === "/book/details")
-            await page
-              .getByRole("button", { name: "Next", exact: true })
-              .click();
-          else
-            await page
-              .getByRole("button", { name: /Add collection details/ })
-              .click();
+          if (scenario.path === "/book/details") {
+            const next = page.getByRole("button", { name: "Next", exact: true });
+            await next.click();
+            const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+            await dialog.waitFor();
+            if ((await dialog.locator("#customer-email").inputValue()) !== customer.email)
+              throw Error("Sign-in did not preserve the booking email");
+            await page.screenshot({ path: resolve(output, `${width}-booking-login.png`) });
+            await dialog.getByRole("button", {name:"Close sign-in"}).click();
+            if (!(await phone.inputValue())) throw Error("Closing sign-in lost the contact");
+            await next.click();
+            await dialog.locator("#customer-password").fill(customerPassword);
+            await dialog.getByRole("button", { name: "Log in & continue" }).click();
+            await page.locator("#line1").waitFor();
+            await page.locator(".booking-header .member-menu summary").waitFor();
+            await page.locator("#step-heading-0").click();
+            await next.click();
+            await page.locator("#line1").waitFor();
+            if (await dialog.isVisible()) throw Error("Already signed-in customer prompted again");
+          } else {
+            await page.getByRole("button", { name: /Add collection details/ }).click();
+          }
           const lookup = page.locator(".address-lookup");
           const street = page.locator(
             scenario.path === "/book/details" ? "#line1" : "#quote-street",
@@ -683,13 +848,51 @@ async function main() {
             throw Error("Manual address entry did not receive focus");
           await street.fill("100 Manual Road");
           await city.fill("Birmingham");
+          if (scenario.path === "/book/details") {
+            await page.getByRole("button", { name: "Next", exact: true }).click();
+            const summary = page.locator(".quote-summary");
+            for (const amount of [20, 15, handlingPrice]) {
+              const fee = `+£${amount.toFixed(2)}`;
+              await page.locator(".quote-checkbox").filter({ hasText: fee }).getByRole("checkbox").check();
+              await summary.getByText(fee, { exact: true }).waitFor();
+            }
+            await summary.getByText(`£${(35 + handlingPrice).toFixed(2)}`, { exact: true }).waitFor();
+            await page.getByRole("link", { name: /Request a specialist assessment/ }).waitFor();
+            await page.getByRole("checkbox", { name: /specialist handling/ }).uncheck();
+            await summary.getByText("£35.00", { exact: true }).waitFor();
+            if (await summary.getByText(/Specialist handling/i).count())
+              throw Error("Removed handling charge stayed in the summary");
+          }
         }
         if (scenario.path.startsWith("/admin")) {
           await page.locator(".admin-workspace").waitFor();
+          if (scenario.path === "/admin/notifications") {
+            const queue = page.getByRole("table", {name: "Outgoing email"});
+            await queue.getByText("password reset").first().waitFor();
+            if ((await queue.innerText()).includes(customer.email) || (await page.content()).includes("/reset-password?token="))
+              throw Error("The notification queue exposed private email data");
+          }
+          if (scenario.path === "/admin/pricing") {
+            for (const key of ["small", "medium", "large", "xl"]) {
+              const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: key, exact: true }) });
+              await row.getByText("Rubbish clearance", { exact: true }).waitFor();
+            }
+          }
           if (queuePage) {
             const queue = page.locator('.queue-table[aria-busy="false"]');
             await queue.getByRole("columnheader", { name: "Customer" }).waitFor();
             await queue.getByRole("rowheader").first().waitFor();
+            const filter = page.getByRole("combobox", {name:"Filter by status"});
+            await filter.click();
+            await page.getByRole("option", {name:"Expired", exact:true}).click();
+            await queue.getByText("No records match this queue.").waitFor();
+            await filter.click();
+            await page.getByRole("option", {name:"All statuses",exact:true}).click();
+            const status = queue.getByRole("combobox", {name:/Status options for UI-TEST-/}).first();
+            await status.click();
+            await page.getByRole("option", {name:/Show only/}).waitFor();
+            await page.keyboard.press("Escape");
+            await page.locator(".table-wrap").first().evaluate(el => el.scrollLeft = 0);
           }
           if (scenario.path === "/admin") {
             await page.locator(".admin-overview-metric").first().waitFor();
@@ -764,6 +967,41 @@ async function main() {
           }
         }
         const safeName = scenario.path.replace(/[^a-z0-9]/gi, "_");
+        if (scenario.path.startsWith("/account")) {
+          if (await page.locator("footer.footer").count())
+            throw Error("Unexpected account footer");
+          if (await page.locator(".customer-area").evaluate(el => el.getBoundingClientRect().bottom < innerHeight-1))
+            throw Error("Account background stops above viewport bottom");
+          if (["/account", "/account/bookings"].includes(scenario.path)) {
+            const resume = page.getByRole("link", { name: "Continue payment" });
+            await resume.waitFor();
+            if (await page.locator(".customer-booking-row").filter({hasText:"UI-TEST-JOB"}).getByRole("link",{name:"Continue payment"}).count())
+              throw Error("Paid booking can be paid twice");
+          }
+          const menu = page.locator(".member-menu summary");
+          await menu.waitFor();
+          if (await page.locator(".site-header .login-link").count()) throw Error("Signed-in user saw Log in");
+          await page.locator('.account-tabs a[aria-current="page"]').waitFor();
+          if (scenario.path === "/account") {
+            await page.locator(".customer-booking").getByText("UI-TEST-JOB").waitFor();
+            await page.locator(".brand img").evaluate((img: HTMLImageElement) => img.decode());
+            await page.screenshot({path:resolve(output,`${width}-overview.png`)});
+            await menu.click();
+            const panel = page.locator(".member-panel");
+            await panel.getByText(customer.name, {exact:true}).waitFor();
+            if (!(await panel.evaluate(el => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth)))
+              throw Error("Account menu is cut off");
+            await page.screenshot({path:resolve(output,`${width}-account-menu.png`)});
+            await page.keyboard.press("Escape");
+            await panel.waitFor({state:"hidden"});
+            if (width < 951) {
+              await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+              await page.locator(".drawer-account").getByText(/Signed in as/).waitFor();
+              await page.getByRole("button",{name:"Close navigation",exact:true}).click();
+              await page.locator(".navigation-drawer").waitFor({state:"hidden"});
+            }
+          }
+        }
         const overflow = await page.evaluate(() => ({
           viewport: innerWidth,
           body: document.documentElement.scrollWidth,
@@ -796,6 +1034,46 @@ async function main() {
           path: resolve(output, `${width}-${safeName}.png`),
           fullPage: true,
         });
+        if (scenario.path === "/book/photo-quote") {
+          const code = "012345";
+          let verified = false;
+          await page.route("**/api/auth/customer-code", async (route) => {
+            const data = route.request().postDataJSON();
+            if (data.action === "send") {
+              await route.fulfill({ json: { challenge: "a".repeat(64) } });
+            } else if (data.code !== code) {
+              await route.fulfill({ status: 422, json: { error: "Incorrect test code." } });
+            } else {
+              verified = data.register && data.name === "New Customer" &&
+                data.email === "new@example.test" && data.phone === "+447700900123";
+              await route.fulfill({ json: { user: { email: data.email } } });
+            }
+          });
+          await page.route("**/api/quotes", route => route.fulfill({
+            json: { trackingUrl: "/quote/preview", reference: "TEST-QUOTE" },
+          }));
+          await page.locator("#quote-name").fill("New Customer");
+          await page.locator("#quote-email").fill("new@example.test");
+          await page.locator("#quote-load").fill("Three bags of garden waste");
+          await page.locator(".request-consent input").check();
+          await page.locator(".request-submit").click();
+          const dialog = page.getByRole("dialog");
+          await dialog.getByRole("button", { name: "Email me a code" }).click();
+          const input = dialog.locator("#customer-code");
+          await input.waitFor();
+          await page.screenshot({path:resolve(output, `${width}-booking-code.png`)});
+          await input.fill("999999");
+          const verify = dialog.getByRole("button", { name: "Verify & continue" });
+          await verify.click();
+          await dialog.getByText("Incorrect test code.").waitFor();
+          await input.fill(code);
+          const sent = page.waitForRequest(origin + "/api/quotes");
+          await verify.click();
+          const submission = (await sent).postDataJSON();
+          if (!verified || submission.address.line1 !== "100 Manual Road" ||
+            submission.notes !== "Three bags of garden waste" || submission.email !== "new@example.test")
+            throw Error("Verification did not preserve the quote and contact details");
+        }
         if (tablePage && scenario.path !== "/admin/customers") {
           await page
             .getByRole("button", { name: "Add record", exact: true })
@@ -1087,9 +1365,11 @@ async function main() {
           await page.locator(".table-wrap").evaluate((element) => {
             element.scrollLeft = element.scrollWidth;
           });
-          const priceButton = page
-            .getByRole("button", { name: /^Change price for/ })
-            .first();
+          if (scenario.path === "/admin/pricing")
+            await page.getByRole("button", {name: "Show handling extras"}).click();
+          const priceButton = page.getByRole("button", {
+            name: scenario.path === "/admin/pricing" ? "Change price for Specialist handling" : /^Change price for/,
+          }).first();
           await priceButton.click();
           const priceModal = page.getByRole("dialog", {
             name: "Change price",
@@ -1124,10 +1404,8 @@ async function main() {
           )
             throw Error("GBP price was not converted to pence correctly");
           await priceModal.waitFor({ state: "hidden" });
-          await page
-            .getByRole("button", { name: /^Change price for/ })
-            .first()
-            .click();
+          if (scenario.path === "/admin/pricing") handlingPrice = Number(next);
+          await priceButton.click();
           if ((await priceInput.inputValue()) !== next)
             throw Error("Saved price did not persist in pounds");
           await priceModal
@@ -1158,14 +1436,13 @@ async function main() {
           await page.waitForURL(
             origin + "/admin/jobs?status=evidence_submitted",
           );
-          if (
-            (await page
-              .getByRole("textbox", { name: "Filter by status" })
-              .inputValue()) !== "evidence_submitted"
-          )
-            throw Error(
-              "Evidence link did not apply the collection status filter",
-            );
+          await page.getByRole("combobox", {name:"Filter by status"})
+            .getByText("Evidence submitted", {exact:true}).waitFor();
+        }
+        if (width === 1440 && scenario.path === "/admin/quotes") {
+          await page.getByRole("combobox", {name:/Status options for UI-TEST-QUOTE/}).click();
+          await page.getByRole("option", {name:"Decline request"}).click();
+          await page.locator("#quote-action").getByRole("combobox").getByText("Decline request").waitFor();
         }
         if (width === 1440 && scenario.path === "/admin/jobs") {
           // Simulate an update while the queue is open, then a successful manual check.
@@ -1173,7 +1450,7 @@ async function main() {
             $set: { paymentStatus: "pending", status: "pending_payment" },
           });
           await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-          const check = page.getByRole("button", { name: "Check Stripe" });
+          const check = page.getByRole("row").filter({hasText:"UI-TEST-JOB"}).getByRole("button", { name: "Check Stripe" });
           await check.waitFor();
           await page.route("**/api/payments/verify", async (route) => {
             if (route.request().postDataJSON().bookingId !== String(booking._id))
@@ -1185,10 +1462,15 @@ async function main() {
           });
           await check.click();
           await page.getByRole("cell", { name: /^paid$/i }).waitFor();
-          await page.getByRole("link", { name: "Assign driver", exact: true }).click();
+          await page.getByRole("combobox", {name:/Status options for UI-TEST-JOB/}).click();
+          await page.getByRole("option", {name:"Assign driver", exact:true}).click();
           await page.waitForURL(`${origin}/admin/jobs/${booking._id}?tab=dispatch`);
           await page.getByRole("tab", { name: "Assign driver", selected: true }).waitFor();
           await page.getByRole("button", { name: "Send driver offer" }).waitFor();
+          await page.getByRole("combobox", {name:"Waste type"}).click();
+          await page.getByRole("option", {name:"Furniture",exact:true}).click();
+          if (await page.locator('[name="wasteType"]').inputValue() !== "furniture")
+            throw Error("Waste type did not update the load form");
         }
         if (width === 1440 && scenario.path === "/admin/settings") {
           const scrolled = await page.evaluate(() => {
@@ -1235,6 +1517,40 @@ async function main() {
             throw Error(
               "Sidebar was remounted or new page did not start at the top",
             );
+        }
+        if (scenario.path === "/account/bookings") {
+          await page.route("**/api/payments/initialize", route => {
+            const body = route.request().postDataJSON();
+            if (body.bookingId !== String(pendingBooking._id)) throw Error("Wrong booking resumed");
+            return route.fulfill({status: 503, json:{error:"Temporary checkout error"}});
+          });
+          await page.getByRole("link", {name:"Continue payment"}).click();
+          await page.getByRole("heading",{name:"Review & pay"}).waitFor();
+          if (await page.getByLabel("Full name").inputValue() !== "Saved Customer" ||
+              !(await page.getByLabel("Collection address").inputValue()).includes("10 Saved Road") ||
+              await page.getByLabel("Phone number").inputValue() !== "07700 900123")
+            throw Error("Pending details not filled");
+          await page.getByRole("checkbox").check();
+          await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));
+          await page.screenshot({path:resolve(output,`${width}-resume.png`),fullPage:true});
+          await page.getByRole("button",{name:"Continue to secure payment"}).click();
+          await page.getByText("Temporary checkout error").waitFor();
+          if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1))
+            throw Error("Booking details exceeded the screen width");
+          await page.locator('.account-tabs a[href="/account/bookings"]').click();
+          await page.getByRole("link",{name:"Rebook with saved details"}).click();
+          await page.getByRole("button",{name:"Continue with saved details"}).click();
+          await page.waitForURL(origin+"/book/details");
+          const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem("wwp_draft")!));
+          if (draft.contact.name!=="Saved Customer" || draft.address.notes!=="Side gate" ||
+              draft.items[0].qty!==2 || !draft.longCarry || draft.holdId || draft.slotId)
+            throw Error("Expired booking details were not restored correctly");
+        }
+        if (scenario.path === "/account") {
+          await page.locator(".member-menu summary").click();
+          await page.locator(".member-panel").getByRole("button", {name:"Log out"}).click();
+          await page.waitForURL(origin+"/");
+          await page.locator(".site-header .login-link").waitFor();
         }
         checks++;
         await context.close();

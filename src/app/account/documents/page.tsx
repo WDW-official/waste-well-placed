@@ -2,7 +2,6 @@ import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { Booking } from "@/lib/models";
-import { DashLayout } from "@/components/dash-layout";
 export default async function Documents() {
   const u = await getSession();
   await connectDB();
@@ -10,27 +9,17 @@ export default async function Documents() {
     userId: u?.id,
     status: { $in: ["verified", "closed"] },
   })
+    .sort({ createdAt: -1 })
     .select("reference")
     .lean();
   return (
-    <DashLayout
-      type="My account"
-      title="My documents"
-      links={[
-        { name: "Overview", href: "/account" },
-        { name: "Bookings", href: "/account/bookings" },
-        { name: "Documents", href: "/account/documents" },
-        { name: "Profile", href: "/account/profile" },
-      ]}
-    >
+    <>
+      <h1>My documents</h1>
       <div className="card p-7">
         {rows.map((r) => (
           <p key={String(r._id)} className="py-3 border-b">
-            <Link
-              href={`/api/documents/${r._id}`}
-              className="text-green-800 underline"
-            >
-              Collection record: {r.reference}
+            <Link href={`/api/documents/${r._id}`} className="account-download">
+              Collection record {r.reference} <span>Download ↓</span>
             </Link>
           </p>
         ))}
@@ -38,6 +27,6 @@ export default async function Documents() {
           <p className="muted">No completed collection records yet.</p>
         )}
       </div>
-    </DashLayout>
+    </>
   );
 }

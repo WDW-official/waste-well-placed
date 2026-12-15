@@ -1,24 +1,13 @@
 import { ProfileForm } from "@/components/profile-form";
 import { getSession } from "@/lib/auth";
-import { DashLayout } from "@/components/dash-layout";
 import { LogoutButton } from "@/components/logout-button";
 export default async function Profile() {
   const u = await getSession();
   return (
-    <DashLayout
-      type="My account"
-      title="My profile"
-      links={[
-        { name: "Overview", href: "/account" },
-        { name: "Bookings", href: "/account/bookings" },
-        { name: "Documents", href: "/account/documents" },
-        { name: "Profile", href: "/account/profile" },
-      ]}
-    >
+    <>
+      <h1>My profile</h1>
       <div className="card p-7 max-w-xl">
-        <p>
-          <strong>Name:</strong> {u?.name}
-        </p>
+        <h2>Contact details</h2>
         <p className="mt-3">
           <strong>Email:</strong> {u?.email}
         </p>
@@ -30,6 +19,6 @@ export default async function Profile() {
           <LogoutButton />
         </div>
       </div>
-    </DashLayout>
+    </>
   );
 }

@@ -1,8 +1,10 @@
 "use client";
+import { CheckCircle2, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { uploadPrivate } from "@/lib/operations/client";
 export function PrivateFileInput({
   label,
+  uploadType,
   purpose,
   value,
   onChange,
@@ -10,6 +12,7 @@ export function PrivateFileInput({
   required = false,
 }: {
   label: string;
+  uploadType?: "photo" | "document";
   purpose: string;
   value: string[];
   onChange: (ids: string[]) => void;
@@ -24,12 +27,28 @@ export function PrivateFileInput({
   const message =
     error ||
     (missing && touched && !busy
-      ? `Upload ${label} evidence to continue.`
+      ? uploadType
+        ? `Upload your ${uploadType} to continue.`
+        : `Upload ${label} evidence to continue.`
       : "");
   return (
     <div className="platform-upload">
-      <label className="label">
+      <label className={uploadType ? "driver-upload" : "label"}>
         {label}
+        {uploadType && (
+          <span className="driver-upload-box" aria-live="polite">
+            {value.length > 0 && !busy ? (
+              <CheckCircle2 size={22} aria-hidden />
+            ) : (
+              <Upload size={22} aria-hidden />
+            )}
+            {busy
+              ? "Uploading securely…"
+              : value.length
+                ? `Replace ${uploadType}`
+                : `Upload ${uploadType}`}
+          </span>
+        )}
         <input
           type="file"
           required={missing}
@@ -76,7 +95,7 @@ export function PrivateFileInput({
           }}
         />
       </label>
-      {busy && <p role="status">Uploading securely…</p>}
+      {busy && !uploadType && <p role="status">Uploading securely…</p>}
       {message && (
         <p id={id} className="field-error" role="alert">
           {message}
@@ -90,10 +109,16 @@ export function PrivateFileInput({
             </a>
             <button
               type="button"
-              onClick={() => onChange(value.filter((item) => item !== id))}
-              aria-label="Remove uploaded file"
+              onClick={() => {
+                setError("");
+                onChange(value.filter((item) => item !== id));
+              }}
+              disabled={busy}
+              aria-label={
+                uploadType ? `Remove ${label}` : "Remove uploaded file"
+              }
             >
-              ×
+              {uploadType ? "Remove" : "×"}
             </button>
           </span>
         ))}

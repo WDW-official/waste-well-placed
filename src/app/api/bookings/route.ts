@@ -31,6 +31,11 @@ export async function POST(req: Request) {
     if (!user) return fail("Log in or register before checkout", 401);
     const data = bookingSchema.parse(await req.json());
     if (
+      data.contact &&
+      data.contact.email.toLowerCase() !== user.email.toLowerCase()
+    )
+      return fail("Sign in with the email on your booking to continue.", 403);
+    if (
       data.postcode.replace(/\s/g, "") !==
       data.address.postcode.replace(/\s/g, "")
     )
@@ -141,6 +146,8 @@ export async function POST(req: Request) {
             slotId: slot._id,
             holdId: hold._id,
             scheduledAt: slot.start,
+            stairs: data.stairs,
+            longCarry: data.longCarry,
             price: estimate,
             paymentStatus: "pending",
             status: "pending_payment",

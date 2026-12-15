@@ -5,7 +5,11 @@ import {
   RequiredCheck,
   ValidatedInput,
 } from "@/components/validated-field";
-import { useEffect, useState } from "react";
+import {
+  driverDocuments,
+  personalDocuments,
+} from "@/lib/operations/driver-review";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { api } from "@/lib/operations/client";
 import { PrivateFileInput } from "@/components/private-file-input";
@@ -105,8 +109,8 @@ const fields: { key: string; label: string; type?: string; help?: string }[][] =
     [
       {
         key: "coveragePrefixes",
-        label: "Preferred outward postcodes",
-        help: "For example SW1A, E1, N1. Separate with commas.",
+        label: "Postcodes you can cover",
+        help: "Separate areas with commas. We use the district for each full postcode, for example SW1A for SW1A 1AA.",
       },
       {
         key: "availableDays",
@@ -125,16 +129,8 @@ const fields: { key: string; label: string; type?: string; help?: string }[][] =
       },
     ],
   ];
-const documentKinds = [
-  "identity",
-  "licence",
-  "insurance",
-  "carrier",
-  "vehicle_front",
-  "vehicle_side",
-  "vehicle_load",
-  "mot",
-];
+const documentLabels: Record<string, string> = driverDocuments;
+const documentKinds = Object.keys(documentLabels);
 export function DriverApplicationForm({
   passwordPending = false,
 }: {
@@ -263,31 +259,66 @@ export function DriverApplicationForm({
     result.documents = Object.entries(documents)
       .filter(
         ([kind]) =>
-          values.ownsVan === "true" ||
-          ["identity", "licence", "carrier"].includes(kind),
+          values.ownsVan === "true" || personalDocuments.includes(kind),
       )
       .flatMap(([kind, ids]) => ids.map((assetId) => ({ kind, assetId })));
     return result;
   }
-  async function save(action: "draft" | "submit") {
+  const lastSave = useRef("");
+  const saving = useRef(false);
+  const serialized = JSON.stringify(payload(), (key, value) =>
+    ["licenceLastEight", "dvlaCheckCode"].includes(key) ? undefined : value,
+  );
+  const editable =
+    application && ["draft", "more_information"].includes(application.status);
+  useEffect(() => {
+    if (!editable || busy || error) return;
+    if (!lastSave.current) {
+      lastSave.current = serialized;
+      return;
+    }
+    if (lastSave.current === serialized) return;
+    const timer = setTimeout(() => void save("draft"), 1800);
+    return () => clearTimeout(timer);
+    // The serialized draft captures all non-sensitive changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serialized, editable, busy, error]);
+  async function save(action: "draft" | "submit" | "renew") {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await api("/api/driver/application", {
+      const saved = await api<{ version: number }>("/api/driver/application", {
         action,
         version: application?.version ?? 0,
-        data: payload(),
+        data:
+          action === "draft"
+            ? JSON.parse(serialized)
+            : action === "renew"
+              ? {}
+              : payload(),
       });
       setMessage(
         action === "draft"
           ? "Progress saved. Sensitive licence codes are not saved in drafts."
           : "Submitted for human review. You cannot access paid jobs until approved.",
       );
-      await load();
+      if (action === "draft") {
+        lastSave.current = serialized;
+        setApplication((current) =>
+          current ? { ...current, version: saved.version } : current,
+        );
+      } else {
+        lastSave.current = "";
+        setMessage("");
+        await load();
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Unable to save");
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -297,11 +328,52 @@ export function DriverApplicationForm({
   )
     return (
       <div className="platform-card">
+        <ol className="platform-progress" aria-label="Review progress">
+          {["Submitted", "Team review", "Approved"].map((title, index) => (
+            <li
+              key={title}
+              aria-current={
+                index ===
+                (application.status === "active"
+                  ? 2
+                  : application.status === "submitted"
+                    ? 0
+                    : 1)
+                  ? "step"
+                  : undefined
+              }
+            >
+              {title}
+            </li>
+          ))}
+        </ol>
         <h2>Application: {application.status.replaceAll("_", " ")}</h2>
         <p>
           {application.reviewNotes ||
             "Our team will review your application and documents."}
         </p>
+        {error && (
+          <p role="alert" className="field-error">
+            {error}
+          </p>
+        )}
+        {!passwordPending &&
+          ["active", "expired"].includes(application.status) && (
+            <details className="my-4">
+              <summary>Renew documents or change profile</summary>
+              <p>
+                This pauses new offers until your updated application is
+                approved. Contact operations if you have a live job.
+              </p>
+              <button
+                className="btn btn-outline"
+                disabled={busy}
+                onClick={() => void save("renew")}
+              >
+                Pause offers and reopen application
+              </button>
+            </details>
+          )}
         {passwordPending ? (
           <>
             <p className="mt-4">
@@ -330,6 +402,11 @@ export function DriverApplicationForm({
           setError("Wait for document uploads to finish before continuing.");
           return;
         }
+        if (
+          (step === 3 && !values.wasteTypes) ||
+          (step === 4 && !values.availableDays)
+        )
+          return;
         if (step === 1 && values.hasFullUkLicence !== "true") {
           setError("You’re not eligible without a full UK driving licence.");
           return;
@@ -343,6 +420,17 @@ export function DriverApplicationForm({
         else void save("submit");
       }}
     >
+      <div className="flex justify-between gap-2">
+        <strong>
+          Step {step + 1} of {stages.length}
+        </strong>
+        <span>{Math.round(((step + 1) / stages.length) * 100)}%</span>
+      </div>
+      <progress
+        className="w-full accent-emerald-700"
+        value={step + 1}
+        max={stages.length}
+      />
       <div className="platform-progress" aria-label="Application progress">
         {stages.map((title, index) => (
           <span key={title} aria-current={step === index ? "step" : undefined}>
@@ -402,35 +490,88 @@ export function DriverApplicationForm({
         (step === 2 && values.ownsVan !== "true")
           ? []
           : (fields[step] ?? [])
-        ).map((field) => (
-          <label key={field.key}>
-            {field.label}
-            <ValidatedInput
-              className="input"
-              name={field.key}
-              prompt={
-                field.key === "basedIn"
-                  ? "Enter your town or city."
-                  : field.key === "vehicleMakeModel"
-                    ? "Enter your van’s make and model, for example Ford Transit."
-                    : field.key === "vanSize"
-                      ? "Enter your van size, for example medium van."
-                      : undefined
-              }
-              validate={(value) => driverFieldError(field.key, value, values)}
-              type={field.type ?? "text"}
-              min={field.type === "number" ? 0 : undefined}
-              step={field.type === "number" ? "any" : undefined}
-              required
-              maxLength={field.key === "licenceLastEight" ? 8 : 1000}
-              value={values[field.key] ?? ""}
-              onChange={(event) =>
-                setValues({ ...values, [field.key]: event.target.value })
-              }
-            />
-            {field.help && <small>{field.help}</small>}
-          </label>
-        ))}
+        ).map((field) => {
+          if (field.key === "availableDays" || field.key === "wasteTypes") {
+            const days = field.key === "availableDays";
+            const choices = days
+              ? [
+                  "Sunday",
+                  "Monday",
+                  "Tuesday",
+                  "Wednesday",
+                  "Thursday",
+                  "Friday",
+                  "Saturday",
+                ]
+              : ["mixed", "furniture", "garden", "construction", "appliances"];
+            const selected = (values[field.key] ?? "")
+              .split(",")
+              .filter(Boolean);
+            return (
+              <fieldset key={field.key}>
+                <legend>{days ? "Available days" : "Waste types"}</legend>
+                {choices.map((choice, index) => {
+                  const option = days ? String(index) : choice;
+                  return (
+                    <label
+                      className="platform-checkbox capitalize"
+                      key={choice}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(option)}
+                        onChange={(event) =>
+                          setValues({
+                            ...values,
+                            [field.key]: (event.target.checked
+                              ? [...selected, option]
+                              : selected.filter((v) => v !== option)
+                            ).join(","),
+                          })
+                        }
+                      />
+                      {choice}
+                    </label>
+                  );
+                })}
+                {!selected.length && (
+                  <p role="alert" className="field-error">
+                    Select at least one {days ? "day" : "waste type"}.
+                  </p>
+                )}
+              </fieldset>
+            );
+          }
+          return (
+            <label key={field.key}>
+              {field.label}
+              <ValidatedInput
+                className="input"
+                name={field.key}
+                prompt={
+                  field.key === "basedIn"
+                    ? "Enter your town or city."
+                    : field.key === "vehicleMakeModel"
+                      ? "Enter your van’s make and model, for example Ford Transit."
+                      : field.key === "vanSize"
+                        ? "Enter your van size, for example medium van."
+                        : undefined
+                }
+                validate={(value) => driverFieldError(field.key, value, values)}
+                type={field.type ?? "text"}
+                min={field.type === "number" ? 0 : undefined}
+                step={field.type === "number" ? "any" : undefined}
+                required
+                maxLength={field.key === "licenceLastEight" ? 8 : 1000}
+                value={values[field.key] ?? ""}
+                onChange={(event) =>
+                  setValues({ ...values, [field.key]: event.target.value })
+                }
+              />
+              {field.help && <small>{field.help}</small>}
+            </label>
+          );
+        })}
       </div>
       {step === 1 && (
         <label className="platform-checkbox">
@@ -479,13 +620,15 @@ export function DriverApplicationForm({
             {documentKinds
               .filter(
                 (kind) =>
-                  values.ownsVan === "true" ||
-                  ["identity", "licence", "carrier"].includes(kind),
+                  values.ownsVan === "true" || personalDocuments.includes(kind),
               )
               .map((kind) => (
                 <PrivateFileInput
                   key={kind}
-                  label={kind.replaceAll("_", " ")}
+                  label={documentLabels[kind]}
+                  uploadType={
+                    kind.startsWith("vehicle_") ? "photo" : "document"
+                  }
                   purpose="driver_document"
                   required
                   value={documents[kind] ?? []}

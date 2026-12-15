@@ -1,4 +1,4 @@
-import { applicationSchema } from "./validation";
+import { applicationSchema, coveragePrompt } from "./validation";
 
 const fields = applicationSchema.innerType().shape;
 const formats: Record<string, string> = {
@@ -8,8 +8,7 @@ const formats: Record<string, string> = {
     "Enter exactly the last 8 characters of your driving licence number.",
   availableDays:
     "Use numbers from 0 (Sunday) to 6 (Saturday), separated by commas, for example 1, 3, 5.",
-  coveragePrefixes:
-    "Enter up to 60 outward postcodes separated by commas, for example SW1A, E1.",
+  coveragePrefixes: coveragePrompt,
   wasteTypes:
     "Separate waste types with commas. Choose from mixed, furniture, garden, construction and appliances.",
   yearsHeld: "Enter a whole number of years from 0 to 80.",

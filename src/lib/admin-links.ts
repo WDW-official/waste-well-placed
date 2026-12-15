@@ -116,12 +116,12 @@ export const adminLinks: AdminLink[] = [
   //   group: "Manage",
   //   permissions: ["operations"],
   // },
-  // {
-  //   name: "Notifications",
-  //   href: "/admin/notifications",
-  //   group: "Manage",
-  //   permissions: ["operations"],
-  // },
+  {
+    name: "Notifications",
+    href: "/admin/notifications",
+    group: "Manage",
+    permissions: ["operations"],
+  },
   // {
   //   name: "Company & launch",
   //   href: "/admin/settings",

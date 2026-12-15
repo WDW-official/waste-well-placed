@@ -1,3 +1,5 @@
+import type { collectionCharges } from "./collection-extras";
+
 export type BookingDraft = {
   kind: "load" | "items";
   postcode: string;
@@ -22,6 +24,7 @@ export type BookingDraft = {
   estimate?: {
     subtotalMinor: number;
     surchargeMinor: number;
+    surcharges?: ReturnType<typeof collectionCharges>;
     vatMinor: number;
     totalMinor: number;
     lines: { title: string; qty: number; unitMinor: number }[];
@@ -85,4 +88,20 @@ export async function request<T = Record<string, unknown>>(
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || "Request failed");
   return json;
+}
+
+export async function openCheckout(bookingId: string) {
+  const result = await request<{ url: string } | { confirmReference: string }>(
+    "/api/payments/initialize",
+    { bookingId },
+  );
+  if ("confirmReference" in result) {
+    window.location.assign(
+      "/book/confirmation/" + encodeURIComponent(result.confirmReference),
+    );
+    return;
+  }
+  if (!result.url?.startsWith("https://checkout.stripe.com/"))
+    throw Error("Invalid checkout destination");
+  window.location.assign(result.url);
 }

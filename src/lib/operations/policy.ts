@@ -1,3 +1,4 @@
+import { reviewChecks } from "./driver-review";
 export type Permission =
   "operations" | "drivers" | "verify" | "finance" | "policy";
 const permissions: Record<Permission, string[]> = {
@@ -63,7 +64,7 @@ export type Eligibility = {
     contract?: boolean | null;
   } | null;
 };
-export function eligibilityProblems(
+export function driverProfileProblems(
   driver: Eligibility,
   now = new Date(),
   minAge = 21,
@@ -87,14 +88,16 @@ export function eligibilityProblems(
     if (!driver[key] || driver[key]!.getTime() <= now.getTime())
       problems.push(`${label} has expired or is missing`);
   }
-  for (const key of [
-    "identity",
-    "licence",
-    "insurance",
-    "carrier",
-    "vehicle",
-    "contract",
-  ] as const) {
+  return problems;
+}
+export function eligibilityProblems(
+  driver: Eligibility,
+  now = new Date(),
+  minAge = 21,
+  maxPoints = 6,
+) {
+  const problems = driverProfileProblems(driver, now, minAge, maxPoints);
+  for (const key of reviewChecks) {
     if (!driver.checks?.[key])
       problems.push(`${key} check needs human sign-off`);
   }
@@ -194,4 +197,12 @@ export function availableForJob(
     (driver.capacityM3 ?? 0) >= job.expectedVolumeM3 &&
     driver.wasteTypes.includes(job.wasteType)
   );
+}
+
+// Allow travel to early appointments without opening next week's jobs.
+export function canStartCollection(
+  scheduledAt: Date | string | null | undefined,
+  now = Date.now(),
+) {
+  return !!scheduledAt && new Date(scheduledAt).getTime() <= now + 60 * 60_000;
 }

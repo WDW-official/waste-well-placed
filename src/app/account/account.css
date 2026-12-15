@@ -1,0 +1,420 @@
+.customer-area {
+  --subtle: #526d64;
+  background: #f5f8f5;
+  color: var(--forest);
+  min-height: calc(100vh - 91px);
+  min-height: calc(100dvh - 91px);
+  padding: 32px 24px 80px;
+}
+.account-inner {
+  max-width: 1000px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.customer-area :is(a, button):focus-visible {
+  outline: 3px solid #039663;
+  outline-offset: 3px;
+}
+.account-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  margin-bottom: 26px;
+  box-shadow: 0 3px 12px #003f3505;
+}
+.account-tabs a {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-weight: 600;
+  color: var(--subtle);
+  font-size: 15px;
+  border-radius: 14px;
+  min-height: 48px;
+}
+.account-tabs a:hover {
+  background: #eef9f2;
+}
+.account-tabs [aria-current="page"] {
+  background: #d7f9e5;
+  color: #004a37;
+}
+.customer-area h1 {
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.14;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+.account-inner > h1 {
+  margin-bottom: 24px;
+}
+.customer-area h2 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.welcome-collection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 26px;
+  padding: 24px 42px;
+  background: linear-gradient(115deg, #003f35, #005442);
+  color: white;
+  overflow: hidden;
+}
+.welcome-collection p {
+  color: #92f0ba;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  margin-bottom: 8px;
+}
+.welcome-collection h1 {
+  font-size: clamp(34px, 4vw, 50px);
+  margin-bottom: 24px;
+}
+.welcome-collection > svg {
+  width: 42%;
+  max-width: 390px;
+}
+.account-section-heading,
+.account-shortcuts a,
+.account-download,
+.booking-info > div,
+.booking-location span,
+.account-section-heading a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-section-heading {
+  justify-content: space-between;
+  margin: 28px 0 14px;
+}
+.account-section-heading a,
+.account-back {
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  color: #006145;
+}
+.account-back {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.customer-bookings,
+.account-empty,
+.account-shortcuts > a {
+  background: white;
+  border: 1px solid #dfe9e3;
+  border-radius: 20px;
+  box-shadow: 0 4px 14px #003f3504;
+}
+.customer-bookings {
+  overflow: hidden;
+}
+.customer-booking {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  padding: 22px;
+  gap: 18px;
+}
+.customer-booking-row + .customer-booking-row {
+  border-top: 1px solid var(--line);
+}
+.customer-booking:hover,
+.account-shortcuts a:hover {
+  background: #fafff9;
+}
+.customer-booking:focus-visible {
+  outline-offset: -3px !important;
+}
+.account-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: #e2f7ec;
+  color: #007451;
+}
+.booking-info > div {
+  flex-wrap: wrap;
+}
+.collection-state {
+  display: inline-block;
+  padding: 4px 10px;
+  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 600;
+  color: #04633e;
+  background: #dff7e7;
+  border-radius: 30px;
+}
+.collection-state:first-letter,
+.booking-payment span:first-letter {
+  text-transform: uppercase;
+}
+.collection-state[data-status="pending_payment"],
+.collection-state[data-status="awaiting_schedule"] {
+  color: #864900;
+  background: #fff2d6;
+}
+.collection-state[data-status="cancelled"] {
+  color: #95231a;
+  background: #fff0eb;
+}
+.booking-location,
+.booking-payment span,
+.account-shortcuts p,
+.account-empty p {
+  color: var(--subtle);
+  font-size: 14px;
+}
+.booking-location {
+  margin-top: 7px;
+}
+.booking-location span {
+  gap: 6px;
+}
+.booking-payment {
+  text-align: right;
+  display: grid;
+  gap: 4px;
+}
+.booking-payment strong {
+  font-size: 18px;
+}
+.account-empty {
+  text-align: center;
+  padding: 36px 16px;
+}
+.account-empty svg {
+  margin: 0 auto 10px;
+}
+.account-empty h3 {
+  font-weight: bold;
+  font-size: 18px;
+}
+.account-empty .btn {
+  margin-top: 18px;
+}
+.account-shortcuts {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.account-shortcuts a {
+  padding: 20px;
+  gap: 14px;
+}
+.account-shortcuts a > svg {
+  margin-left: auto;
+}
+.account-shortcuts a:last-child .account-symbol {
+  background: #f5f2df;
+  color: #7c6426;
+}
+.account-download {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 44px;
+}
+.account-download span {
+  font-weight: 700;
+}
+@media (max-width: 700px) {
+  .customer-area {
+    padding: 14px 14px 48px;
+  }
+  .account-tabs {
+    gap: 2px;
+    border-radius: 16px;
+    padding: 4px;
+    margin-bottom: 18px;
+  }
+  .account-tabs a {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 4px;
+    min-height: 58px;
+    border-radius: 12px;
+  }
+  .welcome-collection {
+    padding: 22px;
+    position: relative;
+    isolation: isolate;
+    border-radius: 20px;
+  }
+  .welcome-collection > svg {
+    position: absolute;
+    right: -10px;
+    bottom: 11px;
+    z-index: -1;
+    width: 44%;
+  }
+  .welcome-collection h1 {
+    font-size: 32px;
+    max-width: 68vw;
+    margin-bottom: 22px;
+  }
+  .welcome-collection .btn {
+    font-size: 13px;
+    min-height: 46px;
+    padding: 10px 14px;
+    gap: 7px;
+  }
+  .account-section-heading {
+    margin: 18px 0 8px;
+  }
+  .account-section-heading a {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .customer-area h2 {
+    font-size: 20px;
+  }
+  .customer-booking {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 16px;
+  }
+  .customer-booking .account-symbol {
+    display: none;
+  }
+  .booking-info {
+    grid-column: 1/-1;
+  }
+  .booking-info > div {
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .booking-info .booking-location {
+    justify-content: flex-start;
+    gap: 6px 12px;
+    font-size: 13px;
+  }
+  .booking-payment {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    flex-wrap: wrap;
+  }
+  .account-shortcuts {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .account-shortcuts a {
+    padding: 14px;
+    gap: 11px;
+  }
+  .account-shortcuts p {
+    font-size: 13px;
+  }
+  .account-symbol {
+    width: 40px;
+    height: 40px;
+  }
+  .customer-area .card {
+    padding: 18px;
+    min-width: 0;
+  }
+  .customer-area .card .btn {
+    white-space: normal;
+    max-width: 100%;
+    height: auto;
+  }
+}
+@media (max-width: 370px) {
+  .account-tabs a {
+    font-size: 11px;
+  }
+  .welcome-collection {
+    padding: 17px;
+  }
+  .welcome-collection > svg {
+    width: 40%;
+  }
+  .welcome-collection h1 {
+    font-size: 28px;
+  }
+}
+
+.resume-payment {
+  margin-top: 16px;
+}
+.customer-booking-row .resume-payment {
+  margin: 0 22px 18px 86px;
+}
+.resume-payment .btn {
+  min-height: 44px;
+  font-size: 14px;
+  padding: 10px 16px;
+}
+@media (max-width: 700px) {
+  .customer-booking-row .resume-payment {
+    margin: 0 16px 16px;
+  }
+  .resume-payment .btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .customer-area {
+    min-height: calc(100vh - 71px);
+    min-height: calc(100dvh - 71px);
+  }
+}
+.resume-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.75fr);
+  gap: 20px;
+  align-items: start;
+}
+.resume-form .card {
+  padding: clamp(16px, 3vw, 28px);
+  min-width: 0;
+}
+.resume-form .input {
+  width: 100%;
+  min-width: 0;
+}
+.resume-form .resume-time {
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 16px;
+}
+.resume-form .input[readonly],
+.resume-form .resume-time {
+  background: #f6f8f6;
+  color: #35574c;
+}
+.resume-form .resume-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.resume-line strong {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .resume-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

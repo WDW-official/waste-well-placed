@@ -35,6 +35,7 @@ const actions = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("evidence"),
+    version: z.number().int().nonnegative(),
     beforeAssetIds: z.array(objectId).max(12),
     afterAssetIds: z.array(objectId).max(12),
     receiptAssetId: objectId.optional(),
@@ -78,7 +79,10 @@ export async function POST(
     }
     if (data.action === "milestone")
       await advanceJob(id, user.id, data.status, data.note, data.version);
-    if (data.action === "evidence") await saveEvidence(id, user.id, data);
+    if (data.action === "evidence") {
+      await saveEvidence(id, user.id, data);
+      return ok({ updated: true, version: data.version + 1 });
+    }
     if (data.action === "issue") {
       await Issue.create({
         bookingId: assignment.bookingId,

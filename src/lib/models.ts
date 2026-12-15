@@ -190,6 +190,8 @@ const BookingSchema = new Schema(
     wasteType: { type: String, default: "mixed" },
     items: [{ key: String, title: String, qty: Number, unitMinor: Number }],
     loadKey: String,
+    stairs: Boolean,
+    longCarry: Boolean,
     address: { line1: String, city: String, postcode: String, notes: String },
     slotId: { type: Schema.Types.ObjectId, ref: "Slot" },
     scheduledAt: Date,
@@ -197,6 +199,17 @@ const BookingSchema = new Schema(
     price: {
       subtotalMinor: Number,
       surchargeMinor: Number,
+      surcharges: {
+        type: new Schema(
+          {
+            area: Number,
+            stairs: Number,
+            longCarry: Number,
+            specialHandling: Number,
+          },
+          { _id: false },
+        ),
+      },
       vatMinor: Number,
       totalMinor: Number,
       currency: { type: String, default: "GBP" },
@@ -217,6 +230,8 @@ const BookingSchema = new Schema(
       type: String,
       enum: [
         "pending_payment",
+        "payment_review",
+        "expired",
         "confirmed",
         "assigned",
         "en_route",

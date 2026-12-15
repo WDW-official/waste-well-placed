@@ -1,14 +1,11 @@
 "use client";
-import {
-  RequiredChoice,
-  ValidatedInput,
-  ValidatedSelect,
-} from "@/components/validated-field";
+import { RequiredChoice, ValidatedInput } from "@/components/validated-field";
 import { Eye, EyeOff, Truck, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/operations/client";
+import { Select } from "./select";
 import { DriverEmailAccess } from "./driver-email-access";
 
 export function DriverAccess({ register = false }: { register?: boolean }) {
@@ -17,6 +14,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [licence, setLicence] = useState("");
+  const [vanSize, setVanSize] = useState("");
   const [ownsVan, setOwnsVan] = useState("");
   return (
     <div className={register ? "platform-stack" : "access-driver-stack"}>
@@ -185,26 +183,21 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                     </label>
                     <label>
                       What size is your van?
-                      <ValidatedSelect
-                        prompt="Choose your van size."
-                        className="input"
+                      <Select
                         name="vanSize"
-                        defaultValue=""
-                        required
-                      >
-                        <option value="" disabled>
-                          Choose van size
-                        </option>
-                        {[
+                        aria-label="What size is your van?"
+                        placeholder="Choose van size"
+                        requiredMessage="Choose your van size."
+                        value={vanSize}
+                        onValueChange={setVanSize}
+                        options={[
                           "Small van",
                           "Medium van",
                           "Large van",
                           "Luton van",
                           "Other",
-                        ].map((size) => (
-                          <option key={size}>{size}</option>
-                        ))}
-                      </ValidatedSelect>
+                        ].map((size) => ({ value: size, label: size }))}
+                      />
                     </label>
                   </>
                 )}

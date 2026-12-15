@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { connectDB } from "@/lib/db";
 import { User } from "@/lib/models";
 const COOKIE = "wwp_session";
-const days = 60 * 60 * 24 * 7;
+const day = 60 * 60 * 24;
 const secret = () => {
   const s = process.env.SESSION_SECRET;
   if (!s || s.length < 32)
@@ -14,9 +14,25 @@ export async function createSession(user: {
   id: string;
   role: string;
   applicationOnly?: boolean;
+  remember?: boolean;
+  sessionVersion?: number;
 }) {
   await connectDB();
   const account = await User.findById(user.id).select("sessionVersion").lean();
+  if (
+    !account ||
+    (user.sessionVersion !== undefined &&
+      user.sessionVersion !== (account.sessionVersion ?? 0))
+  )
+    throw Object.assign(new Error("Sign in again to continue."), {
+      status: 401,
+    });
+  const lifetime =
+    user.role === "customer" && user.remember !== undefined
+      ? user.remember
+        ? 30 * day
+        : 12 * 3600
+      : 7 * day;
   const jwt = await new SignJWT({
     sessionVersion: account?.sessionVersion ?? 0,
     role: user.role,
@@ -25,14 +41,16 @@ export async function createSession(user: {
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt()
-    .setExpirationTime("7d")
+    .setExpirationTime(Math.floor(Date.now() / 1000) + lifetime)
     .sign(secret());
   (await cookies()).set(COOKIE, jwt, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: days,
+    ...(user.role === "customer" && user.remember === false
+      ? {}
+      : { maxAge: lifetime }),
   });
 }
 export async function getSession() {

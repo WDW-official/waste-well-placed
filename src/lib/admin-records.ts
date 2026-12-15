@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defaultLoads } from "./catalog";
-const money = z.number().int().min(0).max(100_000_000);
+export const money = z.number().int().min(0).max(100_000_000);
 const key = z
   .string()
   .trim()

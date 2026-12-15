@@ -1,3 +1,4 @@
+import { ContinuePayment } from "@/components/continue-payment";
 import { ReviewForm } from "@/components/review-form";
 import { Invoice } from "@/lib/workflow-models";
 import { BookingChangeForm } from "@/components/booking-change-form";
@@ -6,7 +7,6 @@ import { getSession } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { Booking } from "@/lib/models";
 import { notFound } from "next/navigation";
-import { DashLayout } from "@/components/dash-layout";
 import { gbp, formatDate } from "@/lib/utils";
 import Link from "next/link";
 import mongoose from "mongoose";
@@ -25,16 +25,11 @@ export default async function Detail({
     .select("_id number")
     .lean();
   return (
-    <DashLayout
-      type="My account"
-      title={`Booking ${b.reference}`}
-      links={[
-        { name: "Overview", href: "/account" },
-        { name: "Bookings", href: "/account/bookings" },
-        { name: "Documents", href: "/account/documents" },
-        { name: "Profile", href: "/account/profile" },
-      ]}
-    >
+    <>
+      <Link className="account-back" href="/account/bookings">
+        ← All bookings
+      </Link>
+      <h1>Booking {b.reference}</h1>
       <div className="grid md:grid-cols-2 gap-6">
         <div className="card p-7">
           <h2 className="font-bold text-xl">Collection details</h2>
@@ -51,6 +46,7 @@ export default async function Detail({
           <p className="mt-3">
             <strong>Payment:</strong> {b.paymentStatus}
           </p>
+          <ContinuePayment booking={b} />
           {["paid", "refunded"].includes(b.paymentStatus) && (
             <Link
               className="btn btn-outline mt-5"
@@ -86,6 +82,6 @@ export default async function Detail({
       {["verified", "closed"].includes(b.status) && (
         <ReviewForm bookingId={id} />
       )}
-    </DashLayout>
+    </>
   );
 }

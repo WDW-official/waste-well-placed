@@ -2,7 +2,9 @@
 import { CheckPayment } from "./check-payment";
 import { useEffect, useState, useRef, useCallback } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { quoteActions } from "@/lib/operations/quote-actions";
+import { Select } from "./select";
+import { useRouter, useSearchParams } from "next/navigation";
 import { api, localDate } from "@/lib/operations/client";
 import { gbp } from "@/lib/utils";
 import {
@@ -36,6 +38,9 @@ type Row = {
   _id: string;
   reference?: string;
   legalName?: string;
+  basedIn?: string;
+  postcode?: string;
+  ownsVan?: boolean;
   name?: string;
   email?: string;
   phone?: string;
@@ -67,7 +72,11 @@ type Row = {
   permitReference?: string;
   active?: boolean;
 };
+function statusLabel(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ");
+}
 function QueueTable({
+  onFilter,
   refresh,
   rows,
   quotes,
@@ -75,6 +84,7 @@ function QueueTable({
   loading,
   error,
 }: {
+  onFilter: (status: string) => void;
   refresh: () => void;
   rows: Row[];
   quotes: boolean;
@@ -82,11 +92,12 @@ function QueueTable({
   loading: boolean;
   error: string;
 }) {
+  const router = useRouter();
   const headers = [
     "Reference",
+    "Status",
     "Customer",
     quotes ? "Submitted" : "Collection",
-    "Status",
     quotes ? "Photos" : "Payment",
     "Total",
     "Actions",
@@ -139,6 +150,41 @@ function QueueTable({
                 !row.assignmentId &&
                 !row.refundsMinor &&
                 !row.chargebackMinor;
+              const actions = quotes
+                ? canDispatch &&
+                  ["new", "reviewing", "awaiting_customer"].includes(
+                    row.status ?? "",
+                  )
+                  ? quoteActions.map(({ value, label }) => ({
+                      value: `${href}?action=${value}`,
+                      label,
+                    }))
+                  : [{ value: href, label: "View quotation" }]
+                : [
+                    ...(canDispatch && (canAssign || row.assignmentId)
+                      ? [
+                          {
+                            value: href + "?tab=dispatch",
+                            label: canAssign
+                              ? "Assign driver"
+                              : "View dispatch",
+                          },
+                        ]
+                      : []),
+                    ...(row.status === "evidence_submitted"
+                      ? [
+                          {
+                            value: href + "?tab=evidence",
+                            label: "Review evidence",
+                          },
+                        ]
+                      : []),
+                    { value: href + "?tab=payments", label: "Review payment" },
+                    {
+                      value: href + "?tab=history",
+                      label: "View status history",
+                    },
+                  ];
               const photos = !!row.photos?.length && (
                 <div className="flex gap-1">
                   {row.photos.slice(0, 3).map((photo, index) => (
@@ -170,6 +216,31 @@ function QueueTable({
                     {!quotes && photos}
                   </th>
                   <td>
+                    {row.status ? (
+                      <Select
+                        variant="plain"
+                        className="queue-status"
+                        aria-label={`Status options for ${reference}: ${statusLabel(row.status)}`}
+                        selectedLabel={statusLabel(row.status)}
+                        value=""
+                        options={[
+                          ...actions,
+                          {
+                            value: "filter",
+                            label: `Show only ${statusLabel(row.status).toLowerCase()}`,
+                          },
+                        ]}
+                        onValueChange={(value) =>
+                          value === "filter"
+                            ? onFilter(row.status!)
+                            : router.push(value)
+                        }
+                      />
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td>
                     {customer?.name || "—"}
                     {customer?.email && (
                       <small>
@@ -186,11 +257,6 @@ function QueueTable({
                   </td>
                   <td>
                     {date ? localDate(date) : quotes ? "—" : "Unscheduled"}
-                  </td>
-                  <td>
-                    <span className="platform-badge">
-                      {row.status?.replaceAll("_", " ") ?? "—"}
-                    </span>
                   </td>
                   <td className="capitalize">
                     {quotes
@@ -234,6 +300,7 @@ export function OperationsDashboard({
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [canDispatch, setCanDispatch] = useState(false);
   const [q, setQ] = useState("");
+  const [statuses, setStatuses] = useState<string[]>([]);
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -251,11 +318,13 @@ export function OperationsDashboard({
         const params = new URLSearchParams({ view, ...filters.current });
         const data = await api<{
           rows: Row[];
+          statuses: string[];
           counts: Record<string, number>;
           canDispatch: boolean;
         }>(`/api/operations?${params}`);
         if (request !== sequence.current) return;
         setRows(data.rows);
+        setStatuses(data.statuses);
         setCounts(data.counts);
         setCanDispatch(data.canDispatch);
         setError("");
@@ -270,6 +339,12 @@ export function OperationsDashboard({
     },
     [view],
   );
+  function applyStatus(value: string) {
+    setStatus(value);
+    filters.current = { q, status: value };
+    setRows([]);
+    void load();
+  }
   useEffect(() => {
     setStatus(initialStatus);
     filters.current.status = initialStatus;
@@ -317,37 +392,48 @@ export function OperationsDashboard({
       )}
       <form
         className={
-          isQueue ? "platform-filters queue-filters" : "platform-filters"
+          isQueue || view === "drivers"
+            ? "platform-filters queue-filters"
+            : "platform-filters"
         }
         onSubmit={(event) => {
           event.preventDefault();
-          filters.current = { q, status };
-          setRows([]);
-          void load();
+          applyStatus(status);
         }}
       >
         <input
           className="input"
           aria-label={
-            view === "quotes"
-              ? "Search reference"
-              : "Search reference, email or postcode"
+            view === "drivers"
+              ? "Name, phone, town or postcode"
+              : view === "quotes"
+                ? "Search reference"
+                : "Search reference, email or postcode"
           }
           placeholder={
-            view === "quotes"
-              ? "Search reference"
-              : "Search reference, email or postcode"
+            view === "drivers"
+              ? "Name, phone, town or postcode"
+              : view === "quotes"
+                ? "Search reference"
+                : "Search reference, email or postcode"
           }
           value={q}
           onChange={(event) => setQ(event.target.value)}
         />
-        <input
-          className="input"
-          aria-label="Filter by status"
-          placeholder={isQueue ? "Status" : "Status (e.g. confirmed)"}
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-        />
+        {view !== "policy" && (
+          <Select
+            aria-label="Filter by status"
+            options={[
+              { value: "", label: "All statuses" },
+              ...statuses.map((value) => ({
+                value,
+                label: statusLabel(value),
+              })),
+            ]}
+            value={status}
+            onValueChange={applyStatus}
+          />
+        )}
         <button className="btn btn-primary">Search / refresh</button>
       </form>
       {error && (
@@ -355,8 +441,75 @@ export function OperationsDashboard({
           {error}
         </p>
       )}
-      {isQueue ? (
+      {view === "drivers" ? (
+        <div
+          className="table-wrap"
+          role="region"
+          aria-label="Driver applications"
+          tabIndex={0}
+        >
+          <table className="data-table driver-applications" aria-busy={loading}>
+            <thead>
+              <tr>
+                {["Applicant", "Status", "Submitted", "Vehicle", "Action"].map(
+                  (title) => (
+                    <th key={title}>{title}</th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <TableRowsSkeleton columns={5} />
+              ) : !rows.length ? (
+                <tr>
+                  <td colSpan={5}>No applications match.</td>
+                </tr>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row._id}>
+                    <th scope="row">
+                      <Link href={"/admin/drivers/" + row._id}>
+                        {row.legalName || "Applicant"}
+                      </Link>
+                      <small>
+                        {[row.basedIn, row.postcode, row.phone]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
+                    </th>
+                    <td>{statusLabel(row.status ?? "draft")}</td>
+                    <td>
+                      {row.submittedAt
+                        ? localDate(row.submittedAt)
+                        : row.status === "draft"
+                          ? "Awaiting submission"
+                          : "Date unavailable"}
+                    </td>
+                    <td>
+                      {row.ownsVan == null
+                        ? "—"
+                        : row.ownsVan
+                          ? "Own van"
+                          : "Company vehicle"}
+                    </td>
+                    <td>
+                      <Link
+                        className="btn btn-outline"
+                        href={"/admin/drivers/" + row._id}
+                      >
+                        {row.status === "draft" ? "View" : "Review"}
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : isQueue ? (
         <QueueTable
+          onFilter={applyStatus}
           refresh={() => void load(true)}
           rows={rows}
           quotes={view === "quotes"}

@@ -57,6 +57,14 @@ Booking, photo quote, registration, and enquiry forms share a country-code picke
 | Operations | `/admin`, `/admin/jobs`, `/admin/quotes`, `/admin/pricing`, `/admin/catalog`, `/admin/slots`, `/admin/areas`, `/admin/customers`, `/admin/teams`, `/admin/reports`, `/admin/content`, `/admin/settings` |
 | Crew       | `/crew`, `/crew/jobs/[id]`, `/crew/history`                                                                                                                                                             |
 
+## Customer access during checkout
+
+Load and item bookings, photo quotes and quote acceptance use the email entered on the form. A matching session continues automatically. Other customers can sign in with a password or a six-digit email code without leaving the form. Only verification in the booking or quote flow can create a new customer from the form. The sign-in page uses codes for existing customers only. Staff and driver accounts cannot use customer codes.
+
+Configure `SESSION_SECRET`, `MONGODB_URI`, `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY` and a verified sender in `NOTIFICATION_FROM_EMAIL` or `EMAIL_FROM`. Use the public HTTPS origin for deployed links. Codes are sent immediately, expire after ten minutes and have five attempts. A new account receives a single-use password setup link valid for one hour. Welcome delivery is attempted immediately. Use Admin → Notifications to check Resend acceptance and retry eligible queue entries. Email delivery is simulated in the integration tests.
+
+Remembered customer sessions last 30 days. Deselecting the option uses a browser session cookie with a server-side limit of 12 hours. Password setup and reset invalidate earlier sessions and outstanding codes.
+
 ## Working backend workflows implemented
 
 - Registration & login (bcrypt password hashes, HTTP-only SameSite session cookies and re-checking database role on server).
@@ -85,7 +93,7 @@ This is an **application starter with substantial workflows**, not an audited, r
 7. **Photo quote acceptance** — admins can review and price requests; the signed acceptance link, customer acceptance checkout conversion and expiry handling are not yet implemented.
 8. **Documents** — the text-based collection record is **not an official UK Waste Transfer Note**. Issue legally valid records only after verifying carrier licence, EWC codes, producer/holder details, transfer location/date, parties' signatures and transfer/destination info. Signed compliant PDF + genuine VAT invoice remain to be built.
 9. **Crew evidence** — the current UI accepts a photo URL for completion but does not yet expose a file-upload control. Build private signed Cloudinary upload and ownership checks before production.
-10. **Notifications** — Resend delivers email from the transactional outbox. Email delivery requires a running maintenance scheduler. [Scheduler setup](docs/PLATFORM-V1.2-DEPLOYMENT.md#scheduler-and-webhooks)
+10. **Notifications** — Resend delivers email from the transactional outbox. Next.js attempts delivery after the request completes. A daily Vercel job and subsequent notification requests retry eligible messages. [Scheduler setup](docs/PLATFORM-V1.2-DEPLOYMENT.md#scheduler-and-webhooks)
 11. **Geolocation** — no live GPS driver tracking, route optimisation or maps in the customer account; a status timeline is provided.
 12. **Content** — blog models/admin listings exist but rich text editor, moderation, newsletters and customer reviews are not wired; legal texts are clearly marked pre-launch drafts.
 13. **UK legal & finance** — VAT registration status, VAT display, cancellation policy, business registration, Environment Agency/SEPA/NRW carrier registration as applicable, insurance, GDPR retention, accessibility testing and payment business onboarding must be supplied by the company.
@@ -94,7 +102,7 @@ This is an **application starter with substantial workflows**, not an audited, r
 
 ## Demo user journey
 
-Seed an example London postcode zone and slots, register a customer, navigate to `Book a collection`, select a load size or item, enter a matching postcode, choose an available slot, sign in **before** slot reservation if necessary, and check out with Stripe test credentials. A booking is confirmed after a signed Stripe webhook or a server-side Checkout lookup verifies payment. The confirmation page checks pending payments once. Staff can retry with **Check Stripe** in Overview, Jobs or the job details. The lookup needs Stripe read access for Checkout Sessions, Payment Intents and Charges. Keep the webhook enabled for customers who leave checkout without returning and for refunds and disputes. Admin account creation is manual from seed; do not expose admin registration publicly.
+Open `Book a collection`, select a load size or item, enter contact details and sign in or verify the email in the popup. Enter the address, choose a slot and check out with Stripe test credentials. A booking is confirmed after a signed Stripe webhook or a server-side Checkout lookup verifies payment. The confirmation page checks pending payments once. Staff can retry with **Check Stripe** in Overview, Jobs or the job details. The lookup needs Stripe read access for Checkout Sessions, Payment Intents and Charges. Keep the webhook enabled for customers who leave checkout without returning and for refunds and disputes. Admin account creation is manual from seed; do not expose admin registration publicly.
 
 ## Routes and limitations worth knowing
 

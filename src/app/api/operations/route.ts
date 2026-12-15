@@ -1,3 +1,5 @@
+import { expireOffers } from "@/lib/operations/dispatch";
+import type { Schema } from "mongoose";
 import { z } from "zod";
 import { requireUser, requireCondition } from "@/lib/operations/security";
 import { permitted, backoffice } from "@/lib/operations/policy";
@@ -48,10 +50,28 @@ export async function GET(req: Request) {
       403,
     );
     await connectDB();
+    if (view === "jobs" && permitted(user.role, "operations"))
+      await expireOffers();
     const search = (params.get("q") ?? "")
       .slice(0, 100)
       .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const status = params.get("status");
+    const statusModels: Record<string, { schema: Schema }> = {
+      jobs: Booking,
+      quotes: Quote,
+      drivers: DriverApplication,
+      payouts: Payout,
+      issues: Issue,
+      notifications: Notification,
+    };
+    const statuses: string[] =
+      view === "enquiries"
+        ? ["new"]
+        : view === "facilities"
+          ? ["active", "inactive"]
+          : view === "policy"
+            ? []
+            : statusModels[view].schema.path("status").options.enum;
     let rows: unknown[] = [];
     if (view === "jobs")
       rows = await Booking.find({
@@ -78,13 +98,25 @@ export async function GET(req: Request) {
         .limit(100)
         .lean();
     if (view === "drivers")
-      rows = await DriverApplication.find({ ...(status ? { status } : {}) })
-        .select("-draft -documents")
-        .sort({ submittedAt: -1 })
+      rows = await DriverApplication.find({
+        ...(status ? { status } : {}),
+        ...(search
+          ? {
+              $or: ["legalName", "phone", "postcode", "basedIn"].map((key) => ({
+                [key]: new RegExp(search, "i"),
+              })),
+            }
+          : {}),
+      })
+        .select("legalName phone postcode basedIn ownsVan status submittedAt")
+        .sort({ submittedAt: -1, _id: -1 })
         .limit(100)
         .lean();
     if (view === "facilities")
-      rows = await Facility.find().sort({ name: 1 }).limit(100).lean();
+      rows = await Facility.find(status ? { active: status === "active" } : {})
+        .sort({ name: 1 })
+        .limit(100)
+        .lean();
     if (view === "payouts")
       rows = await Payout.find({ ...(status ? { status } : {}) })
         .sort({ createdAt: -1 })
@@ -100,18 +132,26 @@ export async function GET(req: Request) {
         await OperationsPolicy.findOne({ key: "operations" }).lean(),
       ].filter(Boolean);
     if (view === "notifications")
-      rows = await Notification.find({ recipientId: user.id })
+      rows = await Notification.find({
+        recipientId: user.id,
+        ...(status ? { status } : {}),
+      })
         .select("event subject message status attempts createdAt href")
         .sort({ createdAt: -1 })
         .limit(100)
         .lean();
     if (view === "enquiries")
-      rows = await Enquiry.find().sort({ createdAt: -1 }).limit(100).lean();
+      rows = await Enquiry.find(status ? { status } : {})
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean();
     const canDispatch = permitted(user.role, "operations");
     const [openQuotes] = canDispatch
       ? await Quote.aggregate<{ count: number; totalMinor: number }>([
           {
-            $match: { status: { $in: ["new", "reviewing", "awaiting_customer"] } },
+            $match: {
+              status: { $in: ["new", "reviewing", "awaiting_customer"] },
+            },
           },
           {
             $group: {
@@ -159,7 +199,7 @@ export async function GET(req: Request) {
           }),
         }
       : {};
-    return ok({ rows, counts, canDispatch });
+    return ok({ rows, counts, canDispatch, statuses });
   } catch (error) {
     return errorResponse(error);
   }

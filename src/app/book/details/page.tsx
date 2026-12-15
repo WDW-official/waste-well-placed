@@ -1,4 +1,9 @@
 "use client";
+import { CollectionCharges } from "@/components/collection-charges";
+import {
+  useCustomerAccess,
+  currentCustomer,
+} from "@/components/customer-access";
 import {
   ValidatedInput,
   ValidatedTextarea,
@@ -16,6 +21,9 @@ import {
   request,
   type BookingDraft,
 } from "@/lib/booking-client";
+import { usePriceCatalog } from "@/components/use-price-catalog";
+import { collectionCharges, type ExtraPrice } from "@/lib/collection-extras";
+import { gbp } from "@/lib/utils";
 import { getLoad, loadBookingHref } from "@/lib/constants";
 import { phoneHref, whatsappHref } from "@/lib/contact";
 import {
@@ -48,6 +56,7 @@ const emptyContact = {
 };
 
 export default function Details() {
+  const access = useCustomerAccess();
   const [draft, setDraft] = useState<BookingDraft | null>(null);
   const [step, setStep] = useState(0);
   const [complete, setComplete] = useState<number[]>([]);
@@ -57,6 +66,30 @@ export default function Details() {
   const router = useRouter();
   useEffect(() => {
     const saved = loadDraft();
+    let active = true;
+    void currentCustomer()
+      .then((user) => {
+        if (!active || !user) return;
+        setDraft((current) => {
+          if (!current) return current;
+          const contact = current.contact || emptyContact;
+          if (
+            contact.email &&
+            contact.email.trim().toLowerCase() !== user.email
+          )
+            return current;
+          return {
+            ...current,
+            contact: {
+              ...contact,
+              name: contact.name || user.name || "",
+              email: contact.email || user.email,
+              phone: contact.phone || user.phone || "",
+            },
+          };
+        });
+      })
+      .catch(() => {});
     setDraft({
       ...saved,
       contact: saved.contact || emptyContact,
@@ -67,6 +100,9 @@ export default function Details() {
         notes: "",
       },
     });
+    return () => {
+      active = false;
+    };
   }, []);
   function update(patch: Partial<BookingDraft>) {
     if (!draft) return;
@@ -97,8 +133,24 @@ export default function Details() {
       },
     });
   }
-  function advance(event: React.FormEvent, index: number) {
+  async function advance(event: React.FormEvent, index: number) {
     event.preventDefault();
+    if (busy) return;
+    if (index === 0) {
+      setBusy(true);
+      try {
+        if (!(await access.ensure(draft?.contact))) return;
+      } catch (failure) {
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : "Unable to check your account.",
+        );
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
     setComplete((done) => [...new Set([...done, index])]);
     setStep(index + 1);
     setError("");
@@ -219,6 +271,14 @@ export default function Details() {
   }
 
   const c = draft?.contact || emptyContact;
+  const catalog = usePriceCatalog<ExtraPrice & { description: string }>(
+    "extras",
+  );
+  const prices = catalog.loading || catalog.error ? null : catalog.data;
+  const charges = draft && prices && collectionCharges(draft, 0, prices);
+  const extrasTotal = charges
+    ? Object.values(charges).reduce((sum, amount) => sum + amount, 0)
+    : 0;
   const selected = getLoad(draft?.loadKey);
   const contactValid =
     c.name.trim().length >= 2 &&
@@ -234,6 +294,7 @@ export default function Details() {
       title="Build your quote"
       desc="Just a few more details, and we’ll check your personalised price. Nothing to pay until the final step."
     >
+      {access.dialog}
       {!draft ? (
         <p className="muted" role="status">
           Getting your details ready…
@@ -285,7 +346,10 @@ export default function Details() {
                     {index === 0 && (
                       <form onSubmit={(event) => advance(event, 0)}>
                         <p className="quote-intro">
-                          So we know who to contact about your collection.
+                          {access.matched &&
+                          access.matched === c.email.trim().toLowerCase()
+                            ? "You’re signed in for this collection."
+                            : "Enter your details. You can sign in or verify your email at the next step."}
                         </p>
                         <div className="quote-business-choice">
                           <span className="label">
@@ -333,6 +397,12 @@ export default function Details() {
                               autoComplete="email"
                               required
                               maxLength={254}
+                              onBlur={(event) => {
+                                if (event.currentTarget.validity.valid)
+                                  void access.checkEmail(
+                                    event.currentTarget.value,
+                                  );
+                              }}
                               value={c.email}
                               onChange={(e) => contact("email", e.target.value)}
                               placeholder="you@example.com"
@@ -359,6 +429,7 @@ export default function Details() {
                         </p>
                         <button
                           className="btn btn-primary quote-next"
+                          disabled={busy}
                           type="submit"
                         >
                           Next
@@ -470,55 +541,62 @@ export default function Details() {
                         <p className="quote-intro">
                           A few little details help the collection run smoothly.
                         </p>
-                        {[
-                          {
-                            key: "stairs",
-                            label: "There are stairs to the collection",
-                          },
-                          {
-                            key: "longCarry",
-                            label: "There’s a long carry to the vehicle",
-                          },
-                          {
-                            key: "specialHandling",
-                            label: "My waste needs specialist handling",
-                          },
-                        ].map((item) => (
-                          <label className="quote-checkbox" key={item.key}>
+                        {catalog.error && (
+                          <p role="alert" className="field-error">
+                            {catalog.error}{" "}
+                            <button
+                              type="button"
+                              className="underline"
+                              onClick={catalog.retry}
+                            >
+                              Retry
+                            </button>
+                          </p>
+                        )}
+                        {catalog.loading && (
+                          <p role="status">Checking handling prices…</p>
+                        )}
+                        {prices?.map(({ key, description, price }) => (
+                          <label className="quote-checkbox" key={key}>
                             <input
                               type="checkbox"
-                              checked={Boolean(
-                                draft[item.key as keyof BookingDraft],
-                              )}
-                              onChange={(e) =>
-                                update({ [item.key]: e.target.checked })
+                              checked={draft[key]}
+                              onChange={(event) =>
+                                update({ [key]: event.target.checked })
                               }
                             />
-                            <span>{item.label}</span>
+                            <span>
+                              {description}{" "}
+                              <strong className="whitespace-nowrap">
+                                +{gbp(price)}
+                                {key === "specialHandling" ? " est." : ""}
+                              </strong>
+                            </span>
                           </label>
                         ))}
                         <p className="quote-step-description">
                           Hazardous materials, chemicals and restricted waste
-                          need a separate assessment. Access extras may affect
-                          your price.
+                          need a separate assessment. We’ll confirm the
+                          specialist handling price after reviewing your photos.
                         </p>
-                        {draft.specialHandling ? (
-                          <Link
-                            className="btn btn-dark quote-next"
-                            href="/book/photo-quote"
-                          >
-                            Request a specialist assessment
-                            <ArrowRight size={18} />
-                          </Link>
-                        ) : (
-                          <button
-                            type="submit"
-                            className="btn btn-primary quote-next"
-                          >
-                            Next
-                            <ArrowRight size={18} />
-                          </button>
-                        )}
+                        {prices &&
+                          (draft.specialHandling ? (
+                            <Link
+                              className="btn btn-dark quote-next"
+                              href="/book/photo-quote"
+                            >
+                              Request a specialist assessment
+                              <ArrowRight size={18} />
+                            </Link>
+                          ) : (
+                            <button
+                              type="submit"
+                              className="btn btn-primary quote-next"
+                            >
+                              Next
+                              <ArrowRight size={18} />
+                            </button>
+                          ))}
                       </form>
                     )}
                     {index === 3 && (
@@ -644,6 +722,17 @@ export default function Details() {
                   items ready for collection
                 </p>
               )}
+              <div aria-live="polite" aria-atomic="true">
+                {charges && prices?.some(({ key }) => draft[key]) && (
+                  <div className="mt-4 border-t pt-3">
+                    <CollectionCharges
+                      selected={draft}
+                      surcharges={charges}
+                      surchargeMinor={extrasTotal}
+                    />
+                  </div>
+                )}
+              </div>
               {draft.postcode && (
                 <div className="quote-summary-line">
                   <MapPin size={14} />

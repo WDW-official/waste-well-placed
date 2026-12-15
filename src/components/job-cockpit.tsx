@@ -165,11 +165,17 @@ export function JobCockpit({
   initialTab = "Summary",
 }: {
   id: string;
-  initialTab?: "Dispatch" | "Summary";
+  initialTab?:
+    | "Dispatch"
+    | "Summary"
+    | "Evidence"
+    | "Quote & payments"
+    | "Comms & history";
 }) {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<string>(initialTab);
+  const [wasteType, setWasteType] = useState<string>();
   const [driverId, setDriverId] = useState("");
   const [facilityId, setFacilityId] = useState("");
   const [payoutAction, setPayoutAction] = useState("approve");
@@ -446,21 +452,22 @@ export function JobCockpit({
                   </label>
                   <label>
                     Waste type
-                    <select
-                      className="input"
+                    <Select
                       name="wasteType"
-                      defaultValue={job.wasteType ?? "mixed"}
-                    >
-                      {[
+                      aria-label="Waste type"
+                      value={wasteType ?? job.wasteType ?? "mixed"}
+                      onValueChange={setWasteType}
+                      options={[
                         "mixed",
                         "furniture",
                         "garden",
                         "construction",
                         "appliances",
-                      ].map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
+                      ].map((value) => ({
+                        value,
+                        label: value[0].toUpperCase() + value.slice(1),
+                      }))}
+                    />
                   </label>
                   <label>
                     Planning notes

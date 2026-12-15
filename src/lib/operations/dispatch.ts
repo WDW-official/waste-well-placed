@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { sendOfferPush } from "./driver-push";
 import { Booking, User } from "@/lib/models";
 import { connectDB } from "@/lib/db";
 import {
@@ -15,11 +17,34 @@ import {
   availableForJob,
   economics,
   validMilestone,
+  canStartCollection,
   type DriverMilestone,
 } from "./policy";
 import { requireCondition } from "./security";
 import { audit, notify, notifyStaff } from "./events";
 import { ownAssets } from "./assets";
+export async function expireOffers(
+  scope: { driverId?: string; bookingId?: string } = {},
+) {
+  const rows = await Assignment.find({
+    ...scope,
+    status: "offered",
+    live: true,
+    expiresAt: { $lte: new Date() },
+  })
+    .select("_id")
+    .limit(50)
+    .lean();
+  for (const row of rows)
+    await releaseOffer(
+      String(row._id),
+      "timed_out",
+      "scheduler",
+      "Driver did not respond before the offer expired",
+    );
+  return rows.length;
+}
+
 export async function createOffer(
   actorId: string,
   input: {
@@ -35,7 +60,9 @@ export async function createOffer(
   },
 ) {
   const db = await connectDB();
-  return db.connection.transaction(async (session) => {
+  await expireOffers({ bookingId: input.bookingId });
+  await expireOffers({ driverId: input.driverId });
+  const created = await db.connection.transaction(async (session) => {
     const booking = await Booking.findById(input.bookingId).session(session);
     const driver = await DriverApplication.findOne({
       userId: input.driverId,
@@ -195,6 +222,21 @@ export async function createOffer(
     );
     return assignment;
   });
+  if (process.env.DRIVER_PUSH_PRIVATE_KEY)
+    after(async () => {
+      if (
+        await Assignment.exists({
+          _id: created._id,
+          status: "offered",
+          live: true,
+        })
+      )
+        await sendOfferPush(
+          input.driverId,
+          Math.floor(((created.expiresAt?.getTime() ?? 0) - Date.now()) / 1000),
+        );
+    });
+  return created;
 }
 export async function releaseOffer(
   assignmentId: string,
@@ -209,7 +251,7 @@ export async function releaseOffer(
         _id: assignmentId,
         live: true,
         status:
-          status === "timed_out"
+          status !== "cancelled"
             ? "offered"
             : { $in: ["offered", "accepted", "active"] },
         ...(status === "timed_out" ? { expiresAt: { $lte: new Date() } } : {}),
@@ -416,7 +458,7 @@ export async function advanceJob(
     }).session(session);
     requireCondition(
       driver &&
-        policy &&
+        policy?.approved &&
         driverEligible(
           driver.toObject(),
           new Date(),
@@ -426,6 +468,11 @@ export async function advanceJob(
       "Driver documents need review",
       403,
     );
+    if (status === "en_route")
+      requireCondition(
+        canStartCollection(booking.scheduledAt),
+        "Travel can start up to one hour before the scheduled collection.",
+      );
     const evidence = await Evidence.findOne({
       assignmentId: assignment._id,
     }).session(session);
@@ -527,6 +574,7 @@ export async function saveEvidence(
   assignmentId: string,
   driverId: string,
   input: {
+    version?: number;
     beforeAssetIds: string[];
     afterAssetIds: string[];
     receiptAssetId?: string;
@@ -551,6 +599,7 @@ export async function saveEvidence(
         driverId,
         live: true,
         status: { $in: ["accepted", "active"] },
+        ...(input.version === undefined ? {} : { version: input.version }),
       },
       { $inc: { version: 1 } },
       { session, new: true },
@@ -573,18 +622,32 @@ export async function saveEvidence(
         "Facility delivery must be after acceptance and cannot be in the future",
       );
     }
+
     await Evidence.updateOne(
       { assignmentId: assignment._id, status: { $in: ["draft", "rejected"] } },
       {
         $set: {
-          ...input,
-          deliveredAt: input.deliveredAt
-            ? new Date(input.deliveredAt)
-            : undefined,
+          beforeAssetIds: input.beforeAssetIds,
+          afterAssetIds: input.afterAssetIds,
+          receiptNumber: input.receiptNumber,
+          wasteDescription: input.wasteDescription,
+          ewcCode: input.ewcCode,
+          ...(input.receiptAssetId
+            ? { receiptAssetId: input.receiptAssetId }
+            : {}),
+          ...(input.weightKg != null ? { weightKg: input.weightKg } : {}),
+          ...(input.deliveredAt
+            ? { deliveredAt: new Date(input.deliveredAt) }
+            : {}),
           facilityId: assignment.facilityId,
           bookingId: assignment.bookingId,
           driverId,
           status: "draft",
+        },
+        $unset: {
+          ...(!input.receiptAssetId ? { receiptAssetId: 1 } : {}),
+          ...(input.weightKg == null ? { weightKg: 1 } : {}),
+          ...(!input.deliveredAt ? { deliveredAt: 1 } : {}),
         },
       },
       { upsert: true, session },

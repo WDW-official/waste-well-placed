@@ -15,7 +15,7 @@ import {
 import { z } from "zod";
 import { postcode } from "@/lib/validation";
 
-type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+type Control = HTMLInputElement | HTMLTextAreaElement;
 type Rules = {
   prompt?: string;
   validate?: (value: string) => string | undefined;
@@ -142,9 +142,7 @@ export function useFieldValidation<T extends Control = HTMLInputElement>(
       check(true);
       const field = event.currentTarget;
       if (
-        field.form?.querySelector(
-          "input:invalid, textarea:invalid, select:invalid",
-        ) === field
+        field.form?.querySelector("input:invalid, textarea:invalid") === field
       )
         field.focus();
     },
@@ -192,19 +190,6 @@ export function ValidatedTextarea({
   return (
     <>
       <textarea {...props} {...bindings} />
-      {error}
-    </>
-  );
-}
-
-export function ValidatedSelect({
-  prompt,
-  ...props
-}: ComponentPropsWithoutRef<"select"> & Rules) {
-  const { bindings, error } = useFieldValidation<HTMLSelectElement>({ prompt });
-  return (
-    <>
-      <select {...props} {...bindings} />
       {error}
     </>
   );

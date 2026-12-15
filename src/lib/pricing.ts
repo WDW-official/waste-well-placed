@@ -1,3 +1,4 @@
+import { collectionCharges, type ExtraPrice } from "./collection-extras";
 import { getLoad, ITEMS } from "@/lib/constants";
 import { type z } from "zod";
 import { estimateSchema } from "@/lib/validation";
@@ -6,6 +7,7 @@ export function priceEstimate(
   data: Estimate,
   zoneSurcharge = 0,
   catalog?: {
+    extras?: ExtraPrice[];
     vatRate?: number;
     vatIncluded?: boolean;
     loads?: { key: string; title: string; base: number }[];
@@ -29,12 +31,7 @@ export function priceEstimate(
     });
     subtotalMinor = lines.reduce((a, l) => a + l.qty * l.unitMinor, 0);
   }
-  const surcharges = {
-    area: zoneSurcharge,
-    stairs: data.stairs ? 2000 : 0,
-    longCarry: data.longCarry ? 1500 : 0,
-    specialHandling: data.specialHandling ? 2500 : 0,
-  };
+  const surcharges = collectionCharges(data, zoneSurcharge, catalog?.extras);
   const surchargeMinor = Object.values(surcharges).reduce((a, n) => a + n, 0);
   const rate = catalog?.vatRate ?? Number(process.env.VAT_RATE ?? "0.2");
   if (!Number.isFinite(rate) || rate < 0 || rate > 1)

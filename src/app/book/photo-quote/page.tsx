@@ -1,5 +1,9 @@
 "use client";
 import {
+  useCustomerAccess,
+  currentCustomer,
+} from "@/components/customer-access";
+import {
   RequiredCheck,
   ValidatedInput,
   ValidatedTextarea,
@@ -36,6 +40,7 @@ const timings = [
 ];
 
 export default function PhotoQuote() {
+  const access = useCustomerAccess();
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -73,6 +78,25 @@ export default function PhotoQuote() {
       postcode: draft.address?.postcode || draft.postcode || "",
     }));
     setPhotos(draft.photos || []);
+    let active = true;
+    void currentCustomer()
+      .then((user) => {
+        if (!active || !user) return;
+        setForm((current) =>
+          current.email && current.email.trim().toLowerCase() !== user.email
+            ? current
+            : {
+                ...current,
+                name: current.name || user.name || "",
+                email: current.email || user.email,
+                phone: current.phone || user.phone || "",
+              },
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   function update(key: keyof typeof form, value: string | boolean) {
@@ -131,6 +155,7 @@ export default function PhotoQuote() {
     setBusy(true);
     setError("");
     try {
+      if (!(await access.ensure(form))) return;
       const response = await request<{
         reference: string;
         trackingUrl: string;
@@ -172,6 +197,7 @@ export default function PhotoQuote() {
 
   return (
     <div className="quote-request-page">
+      {access.dialog}
       <div className="container quote-request-layout">
         <aside className="quote-request-intro">
           <h1>
@@ -511,6 +537,21 @@ export default function PhotoQuote() {
                 the quote?
               </h2>
               <div className="request-contact-grid">
+                <div className="col-span-full">
+                  <label className="request-label" htmlFor="quote-name">
+                    Full name
+                  </label>
+                  <ValidatedInput
+                    className="input"
+                    id="quote-name"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    autoComplete="name"
+                    value={form.name}
+                    onChange={(e) => update("name", e.target.value)}
+                  />
+                </div>
                 <div>
                   <label className="request-label" htmlFor="quote-email">
                     Email
@@ -523,6 +564,10 @@ export default function PhotoQuote() {
                     maxLength={254}
                     autoComplete="email"
                     placeholder="you@example.com"
+                    onBlur={(event) => {
+                      if (event.currentTarget.validity.valid)
+                        void access.checkEmail(event.currentTarget.value);
+                    }}
                     value={form.email}
                     onChange={(e) => update("email", e.target.value)}
                   />
@@ -541,7 +586,10 @@ export default function PhotoQuote() {
                 </div>
               </div>
               <p className="request-contact-note">
-                We’ll only call if we need to check something about your quote.
+                {access.matched &&
+                access.matched === form.email.trim().toLowerCase()
+                  ? "Your quote will be saved to your account."
+                  : "We’ll ask you to sign in or verify your email before sending the request."}
               </p>
             </section>
             <RequiredCheck

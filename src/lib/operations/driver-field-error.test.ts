@@ -8,6 +8,7 @@ describe("driver application field feedback", () => {
     ["licenceLastEight", "123", "TEST1234"],
     ["dvlaCheckCode", "ab", "ABC123"],
     ["coveragePrefixes", "London", "SW1A, E1"],
+    ["coveragePrefixes", "E1, SW1A 1", "E1, SW1A 1AA"],
     ["availableDays", "1,,7", "0, 1, 6"],
     ["wasteTypes", "wood", "mixed, garden"],
     ["capacityM3", "0", "10.5"],

@@ -1,12 +1,14 @@
+import { personalDocuments } from "@/lib/operations/driver-review";
+import { expireOffers } from "@/lib/operations/dispatch";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { DriverApplication } from "@/lib/operations/models";
+import { DriverApplication, Assignment } from "@/lib/operations/models";
 import {
   requireUser,
   requireCondition,
   encryptIdentity,
 } from "@/lib/operations/security";
-import { applicationSchema } from "@/lib/operations/validation";
+import { applicationSchema, coveragePrompt } from "@/lib/operations/validation";
 import { ownAssets } from "@/lib/operations/assets";
 import { audit, notifyStaff } from "@/lib/operations/events";
 import { ensureSameOrigin, fail, ok, errorResponse } from "@/lib/http";
@@ -30,7 +32,7 @@ export async function POST(req: Request) {
     requireCondition(user.role === "driver", "Driver account required", 403);
     const body = z
       .object({
-        action: z.enum(["draft", "submit"]),
+        action: z.enum(["draft", "submit", "renew"]),
         version: z.number().int().nonnegative(),
         data: z.record(z.unknown()),
       })
@@ -56,7 +58,77 @@ export async function POST(req: Request) {
         "driver_document",
       );
     const db = await connectDB();
+    if (body.action === "renew") await expireOffers({ driverId: user.id });
     await db.connection.transaction(async (session) => {
+      const previous = await DriverApplication.findOne({
+        userId: user.id,
+        version: body.version,
+      }).session(session);
+      requireCondition(
+        previous,
+        "Application changed. Reload the application.",
+        409,
+      );
+      if (body.action === "renew") {
+        requireCondition(
+          ["active", "expired"].includes(previous.status),
+          "Contact operations to reopen your application.",
+          409,
+        );
+        requireCondition(
+          previous.status === "expired" ||
+            !(await Assignment.exists({
+              driverId: user.id,
+              live: true,
+            }).session(session)),
+          "Contact operations about your current assignment before renewing.",
+          409,
+        );
+        await DriverApplication.updateOne(
+          { _id: previous._id, version: body.version },
+          {
+            $set: {
+              online: false,
+              status: "more_information",
+              reviewNotes: "Update your documents and resubmit for review.",
+            },
+            $inc: { version: 1 },
+          },
+          { session },
+        );
+        await audit(
+          user.id,
+          "driver.renewal_started",
+          String(previous._id),
+          {},
+          session,
+        );
+        return;
+      }
+      const retainedDocuments = [];
+      if (data) {
+        requireCondition(
+          new Set(data.documents.map((d) => d.assetId)).size ===
+            data.documents.length,
+          "Use a separate upload for each document.",
+        );
+        if (!data.ownsVan) {
+          requireCondition(
+            data.documents.every((d) => personalDocuments.includes(d.kind)),
+            "Operations must supply the company vehicle documents.",
+          );
+          if (previous.ownsVan === false && previous.vehicleRegistration) {
+            const retained = previous.documents.filter(
+              (d) => !personalDocuments.includes(d.kind ?? ""),
+            );
+            for (const doc of retained)
+              retainedDocuments.push({
+                kind: doc.kind as (typeof data.documents)[number]["kind"],
+                assetId: String(doc.assetId),
+              });
+          }
+        }
+      }
       const changed = await DriverApplication.findOneAndUpdate(
         {
           userId: user.id,
@@ -69,6 +141,7 @@ export async function POST(req: Request) {
             ...(data
               ? {
                   ...data,
+                  documents: [...data.documents, ...retainedDocuments],
                   licenceLastEight: encryptIdentity(data.licenceLastEight),
                   dvlaCheckCode: encryptIdentity(data.dvlaCheckCode),
                   status: "submitted",
@@ -112,8 +185,16 @@ export async function POST(req: Request) {
         );
       }
     });
-    return ok({ saved: true });
+    return ok({ saved: true, version: body.version + 1 });
   } catch (error) {
+    if (
+      error instanceof z.ZodError &&
+      error.issues.some((issue) => issue.path[0] === "coveragePrefixes")
+    )
+      return fail(
+        `Check your coverage on Availability. ${coveragePrompt}`,
+        422,
+      );
     return errorResponse(error);
   }
 }

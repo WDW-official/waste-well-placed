@@ -8,6 +8,7 @@ import Link from "next/link";
 import { api, moneyInput, localDate } from "@/lib/operations/client";
 import { parseQuoteLines } from "@/lib/operations/quote-lines";
 import { gbp } from "@/lib/utils";
+import { quoteActions } from "@/lib/operations/quote-actions";
 import { Select } from "@/components/select";
 type Quote = {
   _id: string;
@@ -32,10 +33,17 @@ type Quote = {
   validUntil?: string;
   bookingId?: string;
 };
-export function QuoteReview({ id }: { id: string }) {
+export function QuoteReview({ id, action }: { id: string; action?: string }) {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState("");
-  const [status, setStatus] = useState("reviewing");
+  const initialAction = quoteActions.find((option) => option.value === action);
+  const [status, setStatus] = useState(initialAction?.value ?? "reviewing");
+  useEffect(() => {
+    if (quote && initialAction)
+      document
+        .getElementById("quote-action")
+        ?.scrollIntoView({ block: "center" });
+  }, [quote, initialAction]);
   const [busy, setBusy] = useState(false);
   async function load() {
     try {
@@ -113,6 +121,7 @@ export function QuoteReview({ id }: { id: string }) {
       </section>
       {!["accepted", "rejected", "expired"].includes(quote.status) && (
         <form
+          id="quote-action"
           className="platform-card platform-form"
           onSubmit={async (event) => {
             event.preventDefault();
@@ -164,15 +173,7 @@ export function QuoteReview({ id }: { id: string }) {
             <Select
               value={status}
               onValueChange={setStatus}
-              options={[
-                { value: "reviewing", label: "Reviewing / follow-up needed" },
-                {
-                  value: "awaiting_customer",
-                  label: "Publish price and send secure customer link",
-                },
-                { value: "rejected", label: "Decline request" },
-                { value: "expired", label: "Expire quotation" },
-              ]}
+              options={quoteActions}
             />
           </label>
           {status === "awaiting_customer" && (

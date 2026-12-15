@@ -3,7 +3,17 @@ import {
   ValidatedInput,
   ValidatedTextarea,
 } from "@/components/validated-field";
-import { useEffect, useState } from "react";
+import { Bell, House, RefreshCw, Truck, UserRound, Wallet } from "lucide-react";
+import {
+  Countdown,
+  Earnings,
+  londonDay,
+  DriverPushToggle,
+} from "./driver-overview";
+import { LogoutButton } from "./logout-button";
+import { canStartCollection } from "@/lib/operations/policy";
+import { toast } from "sonner";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { api, localDate } from "@/lib/operations/client";
 import { Select } from "@/components/select";
@@ -46,18 +56,46 @@ type Job = {
     verificationNote?: string;
   };
 };
-type Workspace = {
-  profile: { status: string; online: boolean; reviewNotes?: string } | null;
+export type Workspace = {
+  profile: {
+    status: string;
+    online: boolean;
+    reviewNotes?: string;
+    legalName?: string;
+    vehicleRegistration?: string;
+    vehicleMakeModel?: string;
+    availableUntilAt?: string;
+    coveragePrefixes: string[];
+    licenceExpiresAt?: string;
+    insuranceExpiresAt?: string;
+    motExpiresAt?: string;
+    carrierExpiresAt?: string;
+  } | null;
   eligible: boolean;
+  paused: boolean;
+  reasons: string[];
+  pushKey?: string;
   jobs: Job[];
   payouts: {
     _id: string;
+    reference?: string;
+    collectionAt?: string;
+    completed: boolean;
+    holdReason?: string;
     offeredMinor: number;
     status: string;
     adjustments: { amountMinor: number; reason: string }[];
     paidAt?: string;
     scheduledAt?: string;
     transferReference?: string;
+  }[];
+  issues: {
+    _id: string;
+    kind: string;
+    note: string;
+    status: string;
+    resolution?: string;
+    createdAt: string;
   }[];
   notifications: {
     _id: string;
@@ -66,155 +104,333 @@ type Workspace = {
     createdAt: string;
   }[];
 };
+const tabs = [
+  ["Home", House],
+  ["Jobs", Truck],
+  ["Earnings", Wallet],
+  ["Alerts", Bell],
+  ["Profile", UserRound],
+] as const;
 export function DriverWorkspace() {
   const [data, setData] = useState<Workspace | null>(null);
+  const [tab, setTab] = useState("Home");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  async function load() {
+  const sequence = useRef(0);
+  const load = useCallback(async () => {
+    const id = ++sequence.current;
     try {
-      setData(await api<Workspace>("/api/driver/jobs"));
-    } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : "Workspace unavailable",
-      );
+      const result = await api<Workspace>("/api/driver/jobs");
+      if (id === sequence.current) {
+        setData(result);
+        setError("");
+      }
+    } catch (e) {
+      if (id === sequence.current) setError((e as Error).message);
     }
-  }
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => {
-      void load();
-    }, 60_000);
-    return () => clearInterval(timer);
   }, []);
-  if (!data) return <p role="status">{error || "Loading your workspace…"}</p>;
-  return (
-    <div className="platform-stack">
-      <div className="platform-card">
-        <div className="platform-card-heading">
-          <div>
-            <span className="platform-badge">
-              {data.profile?.status.replaceAll("_", " ") ??
-                "Application needed"}
-            </span>
-            <h2>Your driver profile</h2>
-          </div>
-          <Link href="/driver/apply" className="btn btn-outline">
-            Application
-          </Link>
-        </div>
-        <p>
-          {data.eligible
-            ? "Your checks are current. Set your availability to receive suitable offers."
-            : "You cannot access paid jobs until your application and current documents are approved."}
-        </p>
-        {data.profile?.reviewNotes && <p>{data.profile.reviewNotes}</p>}
-        {data.eligible && (
-          <button
-            type="button"
-            className="btn btn-primary mt-4"
-            disabled={busy || data.jobs.length > 0}
-            onClick={async () => {
-              setBusy(true);
-              setError("");
-              try {
-                await api(
-                  "/api/driver/availability",
-                  {
-                    online: !data.profile?.online,
-                    until: new Date(Date.now() + 8 * 3600_000).toISOString(),
-                  },
-                  "PATCH",
-                );
-                await load();
-              } catch (failure) {
-                setError(
-                  failure instanceof Error
-                    ? failure.message
-                    : "Could not update availability",
-                );
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {data.profile?.online
-              ? "Go offline"
-              : "Available for the next 8 hours"}
+  useEffect(() => {
+    const update = () => {
+      if (!document.hidden) void load();
+    };
+    update();
+    const timer = setInterval(update, 30000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [load]);
+  const profile = data?.profile;
+  const deadline =
+    data?.jobs.find((j) => j.assignment.status === "offered")?.assignment
+      .expiresAt ?? (profile?.online ? profile.availableUntilAt : undefined);
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = setTimeout(
+      () => void load(),
+      Math.max(1000, Date.parse(deadline) - Date.now() + 200),
+    );
+    return () => clearTimeout(timer);
+  }, [deadline, load]);
+  if (!data)
+    return (
+      <div className="driver-desk">
+        <p role="status">{error || "Loading your workspace…"}</p>
+        {error && (
+          <button className="btn btn-outline" onClick={load}>
+            Retry
           </button>
         )}
-        <p className="muted mt-3">
-          Times are displayed in London time. An active job takes you out of the
-          available pool.
-        </p>
       </div>
+    );
+  const today = londonDay(Date.now());
+  const active = data.jobs.filter((j) => j.assignment.status !== "offered");
+  const finished = data.payouts.filter((row) => row.completed);
+  function open(name: string) {
+    setTab(name);
+    window.scrollTo(0, 0);
+  }
+  return (
+    <div className="driver-desk platform-stack platform-shell">
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <span className="eyebrow">Waste Well Placed · Driver</span>
+          <h1>
+            {tab === "Home"
+              ? "Hello, " + (profile?.legalName?.split(" ")[0] || "driver")
+              : tab}
+          </h1>
+        </div>
+        <button
+          aria-label="Refresh workspace"
+          onClick={load}
+          className="btn btn-outline"
+        >
+          <RefreshCw size={18} />
+        </button>
+      </header>
       {error && (
         <p role="alert" className="field-error">
           {error}
         </p>
       )}
-      <section>
-        <h2 className="platform-section-title">Offers & active collections</h2>
+      {data.paused && (
+        <div className="platform-notice">
+          <strong>Your assignment is paused.</strong> Contact operations before
+          continuing. <Link href="/contact">Get help</Link>
+        </div>
+      )}
+      {tab === "Home" && (
+        <>
+          <section className="driver-hero">
+            <h2>
+              {!data.eligible
+                ? "Profile needs review"
+                : active.length
+                  ? "On assignment"
+                  : data.jobs.length
+                    ? "New offer"
+                    : profile?.online
+                      ? "Online"
+                      : "Offline"}
+            </h2>
+            {profile?.online && profile.availableUntilAt && (
+              <p>
+                Until {localDate(profile.availableUntilAt)} ·{" "}
+                <Countdown until={profile.availableUntilAt} />
+              </p>
+            )}
+            {data.eligible && !data.jobs.length && (
+              <button
+                className="btn btn-primary mt-3"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await api(
+                      "/api/driver/availability",
+                      {
+                        online: !profile?.online,
+                        until: new Date(Date.now() + 8 * 3600000).toISOString(),
+                      },
+                      "PATCH",
+                    );
+                    await load();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {profile?.online ? "Go offline" : "Go online for 8 hours"}
+              </button>
+            )}
+            {!data.eligible && (
+              <>
+                <p>
+                  {profile?.status.replaceAll("_", " ") || "Application needed"}{" "}
+                  ·{" "}
+                  {profile?.reviewNotes ||
+                    "Check your application to see what is needed."}
+                </p>
+                {data.reasons.map((reason) => (
+                  <p key={reason}>{reason}</p>
+                ))}
+                <Link className="btn btn-primary mt-3" href="/driver/apply">
+                  View application
+                </Link>
+              </>
+            )}
+            <div className="driver-numbers">
+              {[
+                [
+                  "Today",
+                  active.filter(
+                    (j) =>
+                      j.booking.scheduledAt &&
+                      londonDay(j.booking.scheduledAt) === today,
+                  ).length,
+                ],
+                [
+                  "Upcoming",
+                  active.filter(
+                    (j) =>
+                      j.booking.scheduledAt &&
+                      londonDay(j.booking.scheduledAt) > today,
+                  ).length,
+                ],
+                ["Completed", finished.length],
+              ].map(([label, n]) => (
+                <div key={label}>
+                  {label}
+                  <strong>{n}</strong>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="platform-card">
+            <h2>Next collection</h2>
+            {data.jobs.map((j) => (
+              <div key={j.assignment._id}>
+                <p>
+                  {j.booking.reference} · {localDate(j.booking.scheduledAt)}
+                </p>
+                <p>
+                  {j.booking.address?.postcode} · {gbp(j.assignment.offerMinor)}
+                </p>
+                {j.assignment.status === "offered" &&
+                  j.assignment.expiresAt && (
+                    <Countdown until={j.assignment.expiresAt} />
+                  )}
+                <button
+                  className="btn btn-primary mt-3 block"
+                  onClick={() => open("Jobs")}
+                >
+                  {j.assignment.status === "offered"
+                    ? "Review offer"
+                    : "Continue collection"}
+                </button>
+              </div>
+            ))}
+            {!data.jobs.length && (
+              <p>
+                {data.paused
+                  ? "Waiting for operations."
+                  : profile?.online
+                    ? "Waiting for a suitable offer."
+                    : "No upcoming jobs."}
+              </p>
+            )}
+          </section>
+          <button
+            className="platform-card text-left"
+            onClick={() => open("Alerts")}
+          >
+            <span className="eyebrow">Latest update</span>
+            <h3>{data.notifications[0]?.subject ?? "No updates yet"}</h3>
+          </button>
+        </>
+      )}
+      <div hidden={tab !== "Jobs"}>
         {!data.jobs.length && (
-          <div className="platform-card">
-            No current offers or active collections.
-          </div>
+          <p className="platform-card">
+            {data.paused
+              ? "Assignment paused."
+              : "No current offers or active collections."}
+          </p>
         )}
         {data.jobs.map((job) => (
           <DriverJob
-            key={`${job.assignment._id}:${job.assignment.version}`}
+            key={job.assignment._id + job.booking.status}
             job={job}
             refresh={load}
           />
         ))}
-      </section>
-      <section className="platform-card">
-        <h2>Your earnings</h2>
-        <p className="muted">
-          Offered amounts are fixed when you accept. Evidence must be verified
-          before finance approval. Transfers are settled manually.
-        </p>
-        <div className="platform-table-wrap">
-          <table className="platform-table">
-            <thead>
-              <tr>
-                <th>Offered</th>
-                <th>Adjustments</th>
-                <th>Payable</th>
-                <th>Status</th>
-                <th>Payment date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.payouts.map((payout) => {
-                const adjustment = payout.adjustments.reduce(
-                  (sum, row) => sum + row.amountMinor,
-                  0,
-                );
-                return (
-                  <tr key={payout._id}>
-                    <td>{gbp(payout.offeredMinor)}</td>
-                    <td>{gbp(adjustment)}</td>
-                    <td>{gbp(payout.offeredMinor + adjustment)}</td>
-                    <td>{payout.status}</td>
-                    <td>{localDate(payout.paidAt ?? payout.scheduledAt)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {!data.payouts.length && <p>No earnings records yet.</p>}
-      </section>
-      <section className="platform-card">
-        <h2>Updates</h2>
-        {data.notifications.map((notification) => (
-          <article className="platform-timeline" key={notification._id}>
-            <strong>{notification.subject}</strong>
-            <p>{notification.message}</p>
-            <small>{localDate(notification.createdAt)}</small>
-          </article>
+        <section className="platform-card mt-4">
+          <h2>Completed collections</h2>
+          {!finished.length && <p>No completed jobs yet.</p>}
+          {finished.map((row) => (
+            <p key={row._id}>
+              {row.reference} · {localDate(row.collectionAt)}
+            </p>
+          ))}
+        </section>
+      </div>
+      {tab === "Earnings" && <Earnings data={data} refresh={load} />}
+      {tab === "Alerts" && (
+        <>
+          <section className="platform-card">
+            <h2>Reported issues</h2>
+            {!data.issues.length && <p>No issues reported.</p>}
+            {data.issues.map((i) => (
+              <article key={i._id} className="driver-detail">
+                <strong>
+                  {i.kind.replaceAll("_", " ")} · {i.status}
+                </strong>
+                <p>{i.note}</p>
+                <p>{i.resolution}</p>
+                <small>{localDate(i.createdAt)}</small>
+              </article>
+            ))}
+          </section>
+          <section className="platform-card">
+            <h2>Updates</h2>
+            {data.pushKey && <DriverPushToggle publicKey={data.pushKey} />}
+            {!data.notifications.length && <p>No updates yet.</p>}
+            {data.notifications.map((n) => (
+              <article key={n._id} className="driver-detail">
+                <strong>{n.subject}</strong>
+                <p>{n.message}</p>
+                <small>{localDate(n.createdAt)}</small>
+              </article>
+            ))}
+          </section>
+        </>
+      )}
+      {tab === "Profile" && (
+        <section className="platform-card platform-stack">
+          <h2>{profile?.legalName}</h2>
+          <p>
+            {profile?.status.replaceAll("_", " ")} · {profile?.vehicleMakeModel}{" "}
+            {profile?.vehicleRegistration}
+          </p>
+          <p>Coverage · {profile?.coveragePrefixes.join(", ") || "Not set"}</p>
+          {profile &&
+            [
+              ["Licence", profile.licenceExpiresAt],
+              ["Insurance", profile.insuranceExpiresAt],
+              ["MOT", profile.motExpiresAt],
+              ["Carrier authorisation", profile.carrierExpiresAt],
+            ].map(([label, date]) => (
+              <div className="driver-detail" key={label}>
+                {label} · {date ? date.slice(0, 10) : "Not supplied"}{" "}
+                {date && Date.parse(date) < Date.now() + 30 * 86400000 && (
+                  <strong className="field-error">
+                    {Date.parse(date) <= Date.now() ? "Expired" : "Due soon"}
+                  </strong>
+                )}
+              </div>
+            ))}
+          <Link href="/driver/apply" className="btn btn-primary">
+            Application and renewals
+          </Link>
+          <LogoutButton />
+        </section>
+      )}
+      <nav className="driver-tabs" aria-label="Driver workspace">
+        {tabs.map(([name, Icon]) => (
+          <button
+            key={name}
+            aria-current={tab === name ? "page" : undefined}
+            onClick={() => open(name)}
+          >
+            <Icon size={21} />
+            {name}
+          </button>
         ))}
-      </section>
+      </nav>
     </div>
   );
 }
@@ -239,23 +455,98 @@ function DriverJob({
     collected: "at_facility",
     at_facility: "evidence_submitted",
   };
-  async function act(body: unknown) {
-    setBusy(true);
-    setError("");
-    try {
-      await api(`/api/driver/jobs/${job.assignment._id}`, body);
-      await refresh();
-    } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : "Unable to update job",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const formRef = useRef<HTMLFormElement>(null);
+  const version = useRef(job.assignment.version);
+  const locked = useRef(false);
+  const [dirty, setDirty] = useState(0);
+  const [saved, setSaved] = useState(0);
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("Unavailable");
+  const changed = () => setDirty((n) => n + 1);
+  const act = useCallback(
+    async (body: { action: string; [key: string]: unknown }) => {
+      if (locked.current) return;
+      const form = formRef.current;
+      const needsSave =
+        body.action === "evidence" || body.action === "milestone";
+      if (needsSave && form?.querySelector('input[type="file"]:disabled')) {
+        setError("Wait for the uploads to finish.");
+        return;
+      }
+      locked.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        const endpoint = "/api/driver/jobs/" + job.assignment._id;
+        if (
+          needsSave &&
+          form &&
+          (dirty !== saved || body.action === "evidence")
+        ) {
+          const values = new FormData(form);
+          const result = await api<{ version: number }>(endpoint, {
+            action: "evidence",
+            version: version.current,
+            beforeAssetIds: before,
+            afterAssetIds: after,
+            receiptAssetId: receipt[0],
+            receiptNumber: values.get("receiptNumber"),
+            wasteDescription: values.get("wasteDescription"),
+            ewcCode: values.get("ewcCode"),
+            weightKg: values.get("weightKg")
+              ? Number(values.get("weightKg"))
+              : undefined,
+            deliveredAt: values.get("deliveredAt")
+              ? new Date(String(values.get("deliveredAt"))).toISOString()
+              : undefined,
+          });
+          version.current = result.version;
+          setSaved(dirty);
+        }
+        if (body.action !== "evidence") {
+          await api(endpoint, { ...body, version: version.current });
+          if (body.action === "issue") {
+            toast.success("Issue sent. Follow it in Alerts.");
+            setIssueNote("");
+          }
+          await refresh();
+        }
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        locked.current = false;
+        setBusy(false);
+      }
+    },
+    [after, before, receipt, dirty, saved, job.assignment._id, refresh],
+  );
+  useEffect(() => {
+    if (!dirty || dirty === saved || busy || error) return;
+    const timeout = setTimeout(() => void act({ action: "evidence" }), 1000);
+    return () => clearTimeout(timeout);
+  }, [dirty, saved, busy, error, act]);
   const [issueKind, setIssueKind] = useState("other");
   const [issueNote, setIssueNote] = useState("");
   const next = transitions[job.booking.status];
+  const startBlocked =
+    next === "en_route" && !canStartCollection(job.booking.scheduledAt);
+  const facilityAddress = [job.facility?.address, job.facility?.postcode]
+    .filter(Boolean)
+    .join(" ");
+  const travel = (query: string) =>
+    "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" +
+    encodeURIComponent(query);
+  const delivery = job.evidence?.deliveredAt
+    ? new Date(job.evidence.deliveredAt)
+    : null;
+  const steps = [
+    "assigned",
+    "en_route",
+    "arrived",
+    "collected",
+    "at_facility",
+    "evidence_submitted",
+  ];
   return (
     <article className="platform-card mt-4">
       <div className="platform-card-heading">
@@ -278,16 +569,34 @@ function DriverJob({
           .join(", ")}
       </p>
       <p>
-        {job.booking.expectedVolumeM3} m³ · {job.booking.expectedWeightKg} kg ·{" "}
-        {job.booking.wasteType}
+        {[
+          job.booking.expectedVolumeM3 && job.booking.expectedVolumeM3 + " m³",
+          job.booking.expectedWeightKg && job.booking.expectedWeightKg + " kg",
+          job.booking.wasteType,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </p>
       <p>Receiving facility: {job.facility?.name ?? "Contact operations"}</p>
       {job.assignment.status === "offered" ? (
         <>
+          {job.assignment.expiresAt && (
+            <Countdown until={job.assignment.expiresAt} />
+          )}
           <p>
             Respond before {localDate(job.assignment.expiresAt)}. Full contact
             details are shown after acceptance.
           </p>
+          {job.booking.address?.postcode && (
+            <a
+              className="underline"
+              target="_blank"
+              rel="noreferrer"
+              href={travel(job.booking.address.postcode + ", UK")}
+            >
+              Estimate distance and travel time to the postcode district
+            </a>
+          )}
           <div className="platform-actions">
             <button
               className="btn btn-primary"
@@ -299,18 +608,76 @@ function DriverJob({
             <button
               className="btn btn-outline"
               disabled={busy}
-              onClick={() => {
-                const note = prompt("Reason for declining");
-                if (note) void act({ action: "decline", note });
-              }}
+              onClick={() => setDeclining(!declining)}
             >
-              Decline
+              {declining ? "Cancel decline" : "Decline"}
             </button>
           </div>
+          {declining && (
+            <div className="platform-form">
+              <Select
+                aria-label="Reason for declining"
+                value={reason}
+                options={[
+                  "Unavailable",
+                  "Too far away",
+                  "Vehicle unsuitable",
+                  "Pay unsuitable",
+                  "Other commitments",
+                ].map((value) => ({ value, label: value }))}
+                onValueChange={setReason}
+              />
+              <button
+                disabled={busy}
+                className="btn btn-outline"
+                onClick={() => void act({ action: "decline", note: reason })}
+              >
+                Confirm decline
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <>
+          <ol className="platform-progress">
+            {steps.map((step, index) => (
+              <li
+                key={step}
+                aria-current={job.booking.status === step ? "step" : undefined}
+              >
+                {index < steps.indexOf(job.booking.status) ? "✓ " : ""}
+                {step.replaceAll("_", " ")}
+              </li>
+            ))}
+          </ol>
+          <p className="platform-notice">
+            {
+              (
+                {
+                  assigned: startBlocked
+                    ? "Travel opens one hour before collection."
+                    : "Check the pickup address before starting.",
+                  en_route: "Mark arrival when you reach the customer.",
+                  arrived: "Take separate before and after photos at pickup.",
+                  collected: "Deliver the waste to the assigned facility.",
+                  at_facility:
+                    "Add the receipt, number, waste description and delivery time before submitting.",
+                  evidence_submitted: "Awaiting verification by operations.",
+                } as Record<string, string>
+              )[job.booking.status]
+            }
+          </p>
           <div className="platform-actions">
+            {facilityAddress && (
+              <a
+                className="btn btn-outline"
+                href={travel(facilityAddress)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Directions to facility
+              </a>
+            )}
             {job.booking.contact?.phone && (
               <a
                 className="btn btn-outline"
@@ -323,9 +690,13 @@ function DriverJob({
               className="btn btn-outline"
               target="_blank"
               rel="noreferrer"
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([job.booking.address?.line1, job.booking.address?.postcode].join(" "))}`}
+              href={travel(
+                [job.booking.address?.line1, job.booking.address?.postcode]
+                  .filter(Boolean)
+                  .join(" "),
+              )}
             >
-              Open directions
+              Pickup directions
             </a>
           </div>
           {job.booking.address?.notes && (
@@ -353,31 +724,17 @@ function DriverJob({
             <>
               <h3 className="mt-6">Pickup & facility evidence</h3>
               <form
+                ref={formRef}
                 className="platform-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const values = new FormData(event.currentTarget);
-                  void act({
-                    action: "evidence",
-                    beforeAssetIds: before,
-                    afterAssetIds: after,
-                    receiptAssetId: receipt[0],
-                    receiptNumber: String(values.get("receiptNumber") ?? ""),
-                    wasteDescription: String(
-                      values.get("wasteDescription") ?? "",
-                    ),
-                    ewcCode: String(values.get("ewcCode") ?? ""),
-                    ...(values.get("weightKg")
-                      ? { weightKg: Number(values.get("weightKg")) }
-                      : {}),
-                    ...(values.get("deliveredAt")
-                      ? {
-                          deliveredAt: new Date(
-                            String(values.get("deliveredAt")),
-                          ).toISOString(),
-                        }
-                      : {}),
-                  });
+                onChange={(e) => {
+                  if (!e.target.matches('input[type="file"]')) {
+                    setError("");
+                    changed();
+                  }
+                }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void act({ action: "evidence" });
                 }}
               >
                 <PrivateFileInput
@@ -385,20 +742,35 @@ function DriverJob({
                   purpose="evidence"
                   multiple
                   value={before}
-                  onChange={setBefore}
+                  uploadType="photo"
+                  onChange={(ids) => {
+                    setBefore(ids);
+                    setError("");
+                    changed();
+                  }}
                 />
                 <PrivateFileInput
                   label="After pickup photos"
                   purpose="evidence"
                   multiple
                   value={after}
-                  onChange={setAfter}
+                  uploadType="photo"
+                  onChange={(ids) => {
+                    setAfter(ids);
+                    setError("");
+                    changed();
+                  }}
                 />
                 <PrivateFileInput
                   label="Facility receipt / weighbridge ticket"
                   purpose="evidence"
                   value={receipt}
-                  onChange={setReceipt}
+                  uploadType="document"
+                  onChange={(ids) => {
+                    setReceipt(ids);
+                    setError("");
+                    changed();
+                  }}
                 />
                 <div className="platform-form-grid">
                   <label>
@@ -442,9 +814,29 @@ function DriverJob({
                       className="input"
                       type="datetime-local"
                       name="deliveredAt"
+                      step="any"
+                      defaultValue={
+                        delivery
+                          ? new Date(
+                              delivery.getTime() -
+                                delivery.getTimezoneOffset() * 60000,
+                            )
+                              .toISOString()
+                              .slice(0, 23)
+                          : undefined
+                      }
                     />
                   </label>
                 </div>
+                <p role="status">
+                  {busy
+                    ? "Saving…"
+                    : saved === dirty && saved
+                      ? "Evidence saved"
+                      : dirty !== saved
+                        ? "Unsaved changes"
+                        : ""}
+                </p>
                 <button className="btn btn-outline" disabled={busy}>
                   Save evidence
                 </button>
@@ -452,12 +844,11 @@ function DriverJob({
               {next && (
                 <button
                   className="btn btn-primary mt-4"
-                  disabled={busy}
+                  disabled={busy || startBlocked}
                   onClick={() =>
                     void act({
                       action: "milestone",
                       status: next,
-                      version: job.assignment.version,
                       note: "Driver milestone update",
                     })
                   }

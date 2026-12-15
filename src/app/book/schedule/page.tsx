@@ -1,4 +1,6 @@
 "use client";
+import { CollectionCharges } from "@/components/collection-charges";
+import { useCustomerAccess } from "@/components/customer-access";
 import { ValidatedInput } from "@/components/validated-field";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,6 +17,7 @@ import { gbp } from "@/lib/utils";
 import { toast } from "sonner";
 type Slot = { id: string; start: string; end: string; remaining: number };
 export default function Schedule() {
+  const access = useCustomerAccess();
   const [d, setD] = useState<BookingDraft | null>(null),
     [date, setDate] = useState(""),
     [slots, setSlots] = useState<Slot[]>([]),
@@ -56,20 +59,17 @@ export default function Schedule() {
     if (!chosen) return toast.error("Choose an available time slot");
     setBusy(true);
     try {
+      if (!(await access.ensure(d.contact))) return;
       const result = await request<{ holdId: string }>("/api/slot-holds", {
         slotId: chosen,
+        email: d.contact?.email,
       });
       const updated = { ...d, date, slotId: chosen, holdId: result.holdId };
       saveDraft(updated);
       router.push("/book/checkout");
     } catch (e) {
       const message = e instanceof Error ? e.message : "Slot unavailable";
-      if (message.includes("Log in")) {
-        toast.error(
-          "Sign in to reserve the selected slot, then choose your time again",
-        );
-        router.push("/login?next=%2Fbook%2Fschedule");
-      } else toast.error(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -80,6 +80,7 @@ export default function Schedule() {
       title="Choose a collection time"
       desc="Only available appointment slots can be reserved; a temporary hold expires after 15 minutes."
     >
+      {access.dialog}
       <div className="grid md:grid-cols-[1fr_300px] gap-6">
         <div className="card p-7">
           <label htmlFor="date" className="label">
@@ -147,6 +148,7 @@ export default function Schedule() {
           <p className="heading text-green-900 mt-4">
             {d.estimate ? gbp(d.estimate.totalMinor) : "—"}
           </p>
+          {d.estimate && <CollectionCharges {...d.estimate} selected={d} />}
           <p className="muted text-sm">
             Calculated from the current price book. Revalidated by the server at
             booking.

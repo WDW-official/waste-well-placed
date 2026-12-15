@@ -7,6 +7,16 @@ export default async function Apply() {
   const user = await getSession();
   return (
     <PlatformShell
+      links={
+        user?.role === "driver"
+          ? [
+              ...(!user.driverPasswordPending
+                ? [{ name: "Workspace", href: "/driver" }]
+                : []),
+              { name: "Sign out", href: "/driver/logout" },
+            ]
+          : []
+      }
       title="Apply to drive with us"
       subtitle="Apply first, without a password. Every application is reviewed by our team; approved drivers receive an email link to set their password."
     >

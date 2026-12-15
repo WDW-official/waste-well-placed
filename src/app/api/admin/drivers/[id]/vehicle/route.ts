@@ -48,7 +48,9 @@ export async function POST(
         "Load capacity cannot exceed vehicle weight",
       )
       .refine(
-        (value) => new Set(value.documents.map((doc) => doc.kind)).size === 5,
+        (value) =>
+          new Set(value.documents.map((doc) => doc.kind)).size === 5 &&
+          new Set(value.documents.map((doc) => doc.assetId)).size === 5,
         "All five vehicle evidence types are required",
       )
       .parse(await req.json());
@@ -63,7 +65,15 @@ export async function POST(
         _id: id,
         version: data.version,
         ownsVan: false,
-        status: { $nin: ["draft", "active"] },
+        status: {
+          $in: [
+            "submitted",
+            "driving_review",
+            "compliance_review",
+            "vehicle_review",
+            "expired",
+          ],
+        },
       }).session(session);
       requireCondition(
         app,

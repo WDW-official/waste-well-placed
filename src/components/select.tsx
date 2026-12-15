@@ -21,6 +21,7 @@ type SelectProps = {
   onValueChange: (value: string) => void;
   selectedLabel?: string;
   placeholder?: string;
+  requiredMessage?: string;
   disabled?: boolean;
   className?: string;
   variant?: "default" | "plain";
@@ -35,6 +36,7 @@ export function Select({
   onValueChange,
   selectedLabel,
   placeholder = "Select an option",
+  requiredMessage,
   disabled = false,
   className = "",
   variant = "default",
@@ -46,6 +48,9 @@ export function Select({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef({ text: "", time: 0 });
+  const [touched, setTouched] = useState(false);
+  const error = touched && !value && !disabled ? requiredMessage : undefined;
+  const errorId = `${triggerId}-error`;
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [position, setPosition] = useState<{
@@ -169,7 +174,10 @@ export function Select({
       if (expanded) choose(active);
       else show();
     } else if (event.key === "Escape") {
-      if (expanded) event.preventDefault();
+      if (expanded) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       setOpen(false);
     } else if (event.key === "Tab") setOpen(false);
     else if (
@@ -202,9 +210,6 @@ export function Select({
 
   return (
     <>
-      {name && (
-        <input type="hidden" name={name} value={value} disabled={disabled} />
-      )}
       <button
         ref={triggerRef}
         id={triggerId}
@@ -212,13 +217,19 @@ export function Select({
         role="combobox"
         aria-label={ariaLabel}
         aria-expanded={expanded}
+        aria-required={requiredMessage ? true : undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onBlur={() => {
+          if (requiredMessage) setTouched(true);
+        }}
         aria-haspopup="listbox"
         aria-controls={expanded ? listId : undefined}
         aria-activedescendant={
           expanded && active >= 0 ? `${listId}-${active}` : undefined
         }
         disabled={disabled}
-        data-placeholder={!selected || undefined}
+        data-placeholder={(!selected && !selectedLabel) || undefined}
         className={`custom-select-trigger ${variant === "plain" ? "custom-select-plain" : "input"} ${className}`}
         onClick={() => (expanded ? setOpen(false) : show())}
         onKeyDown={onKeyDown}
@@ -230,6 +241,41 @@ export function Select({
           className="custom-select-chevron"
         />
       </button>
+      {requiredMessage ? (
+        // A hidden input cannot participate in native form validation.
+        <input
+          className="sr-only"
+          aria-hidden="true"
+          autoComplete="off"
+          tabIndex={-1}
+          name={name}
+          value={value}
+          onChange={() => {}}
+          disabled={disabled}
+          required
+          onInvalid={(event) => {
+            event.preventDefault();
+            setTouched(true);
+            const field = event.currentTarget;
+            if (
+              field.form?.querySelector("input:invalid, textarea:invalid") ===
+              field
+            )
+              triggerRef.current?.focus();
+          }}
+        />
+      ) : name ? (
+        <input type="hidden" name={name} value={value} disabled={disabled} />
+      ) : null}
+      {error && (
+        <span
+          id={errorId}
+          className="field-error inline-field-error"
+          role="alert"
+        >
+          {error}
+        </span>
+      )}
       {expanded &&
         createPortal(
           <div
