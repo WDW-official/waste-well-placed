@@ -89,6 +89,7 @@ async function main() {
     const booking = await Booking.create({
       userId: customer._id,
       reference: "UI-TEST-JOB",
+      contact: { name: customer.name, email: customer.email, phone: "07700 900000" },
       address: { postcode: "SW1A 1AA", line1: "Test address", city: "London" },
       status: "confirmed",
       paymentStatus: "paid",
@@ -97,6 +98,8 @@ async function main() {
     });
     await Quote.create({
       reference: "UI-TEST-QUOTE",
+      customer: { name: customer.name, email: customer.email },
+      photos: [{ secureUrl: uploadedImage }],
       kind: "photo",
       status: "awaiting_customer",
       totalMinor: 13800,
@@ -212,7 +215,6 @@ async function main() {
       { path: "/driver/apply", role: "public", userId: "" },
       { path: "/driver/apply", role: "driver", userId: String(driver._id) },
       { path: "/driver", role: "driver", userId: String(driver._id) },
-      { path: "/admin/jobs", role: "superadmin", userId: String(owner._id) },
       {
         path: `/admin/jobs/${booking._id}`,
         role: "superadmin",
@@ -368,6 +370,7 @@ async function main() {
             });
           });
         }
+        const queuePage = ["/admin", "/admin/jobs", "/admin/quotes"].includes(scenario.path);
         const tablePage = [
           "/admin/catalog",
           "/admin/content",
@@ -378,7 +381,7 @@ async function main() {
         ].includes(scenario.path);
         if (
           process.env.UI_LOADING &&
-          (tablePage || scenario.path === "/admin")
+          (tablePage || queuePage)
         ) {
           let first = true;
           await page.route(
@@ -405,16 +408,9 @@ async function main() {
         });
         if (
           process.env.UI_LOADING &&
-          (tablePage || scenario.path === "/admin")
+          (tablePage || queuePage)
         ) {
-          await page
-            .locator(
-              tablePage
-                ? '.data-table[aria-busy="true"] .admin-skeleton-block'
-                : ".admin-skeleton-metrics",
-            )
-            .first()
-            .waitFor();
+          await page.locator('.data-table[aria-busy="true"] .admin-skeleton-block').first().waitFor();
           if (
             tablePage &&
             (await page.getByText("No results found", { exact: true }).count())
@@ -426,14 +422,7 @@ async function main() {
               `${width}-${scenario.path.replace(/[^a-z0-9]/gi, "_")}-loading.png`,
             ),
           });
-          await page
-            .locator(
-              tablePage
-                ? '.data-table[aria-busy="false"]'
-                : ".admin-overview-metric",
-            )
-            .first()
-            .waitFor();
+          await page.locator('.data-table[aria-busy="false"]').first().waitFor();
         }
         await page.waitForTimeout(500);
         if (scenario.path === "/") {
@@ -648,10 +637,15 @@ async function main() {
         }
         if (scenario.path.startsWith("/admin")) {
           await page.locator(".admin-workspace").waitFor();
+          if (queuePage) {
+            const queue = page.locator('.queue-table[aria-busy="false"]');
+            await queue.getByRole("columnheader", { name: "Customer" }).waitFor();
+            await queue.getByRole("rowheader").first().waitFor();
+          }
           if (scenario.path === "/admin") {
             await page.locator(".admin-overview-metric").first().waitFor();
             if ((await page.locator(".admin-overview-metric").count()) !== 4)
-              throw Error("Admin overview must show four summary cards");
+              throw Error("Admin overview must show four summary links");
             const destinations = await page
               .locator(".admin-overview-metric")
               .evaluateAll((elements) =>
@@ -666,17 +660,17 @@ async function main() {
                 "/admin/jobs?status=evidence_submitted",
               ])
             )
-              throw Error("Overview cards do not link to their related pages");
+              throw Error("Overview links do not link to their related pages");
             if (
               (await page
                 .locator('.admin-overview-metric[href="/admin/drivers"] strong')
                 .innerText()) !== "1"
             )
               throw Error(
-                "Driver application card must count submitted applications and exclude drafts",
+                "Driver application link must count submitted applications and exclude drafts",
               );
           } else if (await page.locator(".admin-overview-metric").count()) {
-            throw Error("Overview summary cards repeated on a queue page");
+            throw Error("Overview summary links repeated on a queue page");
           }
           if (
             await page
@@ -1094,7 +1088,7 @@ async function main() {
         if (width === 1440 && scenario.path === "/admin") {
           const photoQuotes = page.locator('.admin-overview-metric[href="/admin/quotes"]');
           await photoQuotes.click();
-          await page.getByText("Quote: £138.00", { exact: true }).waitFor();
+          await page.getByRole("cell", { name: "£138.00", exact: true }).waitFor();
           await page.goBack();
           await photoQuotes.getByText("£138.00 in open quotes", { exact: true }).waitFor();
           if ((await photoQuotes.locator("strong").innerText()) !== "1")
@@ -1121,7 +1115,7 @@ async function main() {
               .inputValue()) !== "evidence_submitted"
           )
             throw Error(
-              "Evidence card did not apply the collection status filter",
+              "Evidence link did not apply the collection status filter",
             );
         }
         if (width === 1440 && scenario.path === "/admin/jobs") {

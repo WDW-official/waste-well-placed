@@ -4,43 +4,31 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { api, localDate } from "@/lib/operations/client";
 import { gbp } from "@/lib/utils";
-import { AdminSkeleton } from "./admin-skeleton";
 import {
-  ArrowUpRight,
-  ClipboardCheck,
-  Camera,
-  Users,
-  UserRoundCheck,
-} from "lucide-react";
-
-const overviewCards = [
+  AdminSkeleton,
+  TableRowsSkeleton,
+  SkeletonBlock,
+} from "./admin-skeleton";
+const overviewMetrics = [
   {
     key: "quotes",
     label: "Photo quotes",
-    action: "Review quotes",
     href: "/admin/quotes",
-    Icon: Camera,
   },
   {
     key: "unassigned",
     label: "Awaiting a driver",
-    action: "View collections",
     href: "/admin/jobs",
-    Icon: UserRoundCheck,
   },
   {
     key: "driverApplications",
     label: "Driver applications",
-    action: "Review applications",
     href: "/admin/drivers",
-    Icon: Users,
   },
   {
     key: "evidence",
     label: "Evidence to review",
-    action: "Check collections",
     href: "/admin/jobs?status=evidence_submitted",
-    Icon: ClipboardCheck,
   },
 ];
 type Row = {
@@ -66,6 +54,7 @@ type Row = {
   expiresAt?: string;
   totalMinor?: number;
   offeredMinor?: number;
+  contact?: { name?: string; email?: string; phone?: string };
   customer?: { name?: string; email?: string; phone?: string };
   address?: { postcode?: string };
   price?: { totalMinor?: number };
@@ -77,6 +66,152 @@ type Row = {
   permitReference?: string;
   active?: boolean;
 };
+function QueueTable({
+  rows,
+  quotes,
+  canDispatch,
+  loading,
+  error,
+}: {
+  rows: Row[];
+  quotes: boolean;
+  canDispatch: boolean;
+  loading: boolean;
+  error: string;
+}) {
+  const headers = [
+    "Reference",
+    "Customer",
+    quotes ? "Submitted" : "Collection",
+    "Status",
+    quotes ? "Photos" : "Payment",
+    "Total",
+    "Actions",
+  ];
+  return (
+    <div
+      className="table-wrap min-w-0"
+      tabIndex={0}
+      role="region"
+      aria-label={quotes ? "Quote list" : "Job list"}
+    >
+      <table
+        className="data-table queue-table"
+        aria-busy={loading}
+        aria-label={quotes ? "Photo quotations" : "Collection jobs"}
+      >
+        <thead>
+          <tr>
+            {headers.map((header) => (
+              <th scope="col" key={header}>
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {loading ? (
+            <TableRowsSkeleton columns={headers.length} />
+          ) : !rows.length ? (
+            <tr>
+              <td colSpan={headers.length}>
+                {error
+                  ? "Unable to load records."
+                  : "No records match this queue."}
+              </td>
+            </tr>
+          ) : (
+            rows.map((row) => {
+              const href = `/admin/${quotes ? "quotes" : "jobs"}/${row._id}`;
+              const reference = row.reference ?? row._id.slice(-8);
+              const customer = row.contact ?? row.customer;
+              const total = quotes ? row.totalMinor : row.price?.totalMinor;
+              const date = quotes ? row.createdAt : row.scheduledAt;
+              const canAssign =
+                !quotes &&
+                canDispatch &&
+                row.status === "confirmed" &&
+                row.paymentStatus === "paid" &&
+                !!row.scheduledAt &&
+                !row.assignmentId &&
+                !row.refundsMinor &&
+                !row.chargebackMinor;
+              const photos = !!row.photos?.length && (
+                <div className="flex gap-1">
+                  {row.photos.slice(0, 3).map((photo, index) => (
+                    <a
+                      key={photo.secureUrl}
+                      href={photo.secureUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        loading="lazy"
+                        className="size-7 rounded object-cover"
+                        src={photo.secureUrl}
+                        alt={`Photo ${index + 1} for ${reference}`}
+                      />
+                    </a>
+                  ))}
+                </div>
+              );
+              return (
+                <tr key={row._id}>
+                  <th scope="row">
+                    <Link href={href}>{reference}</Link>
+                    <small>{row.address?.postcode}</small>
+                    {!quotes && photos}
+                  </th>
+                  <td>
+                    {customer?.name || "—"}
+                    {customer?.email && (
+                      <small>
+                        <a href={`mailto:${customer.email}`}>
+                          {customer.email}
+                        </a>
+                      </small>
+                    )}
+                    {customer?.phone && (
+                      <small>
+                        <a href={`tel:${customer.phone}`}>{customer.phone}</a>
+                      </small>
+                    )}
+                  </td>
+                  <td>
+                    {date ? localDate(date) : quotes ? "—" : "Unscheduled"}
+                  </td>
+                  <td>
+                    <span className="platform-badge">
+                      {row.status?.replaceAll("_", " ") ?? "—"}
+                    </span>
+                  </td>
+                  <td className="capitalize">
+                    {quotes
+                      ? photos || "—"
+                      : (row.paymentStatus?.replaceAll("_", " ") ?? "—")}
+                  </td>
+                  <td>{total == null ? "—" : gbp(total)}</td>
+                  <td>
+                    <Link href={href} aria-label={`Open ${reference}`}>
+                      Open →
+                    </Link>
+                    {canAssign && (
+                      <Link className="block" href={`${href}?tab=dispatch`}>
+                        Assign driver
+                      </Link>
+                    )}
+                  </td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function OperationsDashboard({
   view = "jobs",
   showSummary = false,
@@ -117,54 +252,39 @@ export function OperationsDashboard({
     setStatus(initialStatus);
     void load(initialStatus); /* Other filters are submitted explicitly. */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, initialStatus]);
-  const link = (row: Row) =>
-    view === "jobs"
-      ? `/admin/jobs/${row._id}`
-      : view === "quotes"
-        ? `/admin/quotes/${row._id}`
-        : view === "drivers"
-          ? `/admin/drivers/${row._id}`
-          : row.bookingId
-            ? `/admin/jobs/${row.bookingId}`
-            : undefined;
+  const isQueue = view === "jobs" || view === "quotes";
   return (
     <div className="platform-stack">
-      {showSummary && loading ? (
-        <AdminSkeleton variant="metrics" label="Loading overview" />
-      ) : (
-        showSummary &&
-        !!Object.keys(counts).length && (
-          <div
-            className="platform-metrics admin-overview-metrics"
-            aria-label="Collection operations summary"
-          >
-            {overviewCards.map(({ key, label, action, href, Icon }) => (
+      {showSummary && (loading || !!Object.keys(counts).length) && (
+        <nav
+          className="admin-overview-metrics"
+          aria-label="Collection operations summary"
+        >
+          {overviewMetrics.map(({ key, label, href }) =>
+            loading ? (
+              <div key={key}>
+                <SkeletonBlock className="skeleton-line-long" />
+              </div>
+            ) : (
               <Link className="admin-overview-metric" key={key} href={href}>
-                <div className="admin-metric-top">
-                  <span>{label}</span>
-                  <span className="admin-metric-icon">
-                    <Icon size={20} aria-hidden="true" />
-                  </span>
-                </div>
-                <strong className="admin-metric-value">
-                  {counts[key] ?? 0}
-                </strong>
-                {key === "quotes" && (
-                  <span className="admin-metric-quote-total">
-                    {gbp(counts.openQuoteTotalMinor ?? 0)} in open quotes
-                  </span>
-                )}
-                <div className="admin-metric-action">
-                  <span>{action}</span>
-                  <ArrowUpRight size={17} aria-hidden="true" />
-                </div>
+                <strong>{counts[key] ?? 0}</strong>
+                <span>
+                  {label}
+                  {key === "quotes" && (
+                    <small>
+                      {gbp(counts.openQuoteTotalMinor ?? 0)} in open quotes
+                    </small>
+                  )}
+                </span>
               </Link>
-            ))}
-          </div>
-        )
+            ),
+          )}
+        </nav>
       )}
       <form
-        className="platform-filters"
+        className={
+          isQueue ? "platform-filters queue-filters" : "platform-filters"
+        }
         onSubmit={(event) => {
           event.preventDefault();
           void load();
@@ -172,15 +292,23 @@ export function OperationsDashboard({
       >
         <input
           className="input"
-          aria-label="Search reference, email or postcode"
-          placeholder="Search reference, email or postcode"
+          aria-label={
+            view === "quotes"
+              ? "Search reference"
+              : "Search reference, email or postcode"
+          }
+          placeholder={
+            view === "quotes"
+              ? "Search reference"
+              : "Search reference, email or postcode"
+          }
           value={q}
           onChange={(event) => setQ(event.target.value)}
         />
         <input
           className="input"
           aria-label="Filter by status"
-          placeholder="Status (e.g. confirmed)"
+          placeholder={isQueue ? "Status" : "Status (e.g. confirmed)"}
           value={status}
           onChange={(event) => setStatus(event.target.value)}
         />
@@ -191,121 +319,123 @@ export function OperationsDashboard({
           {error}
         </p>
       )}
-      {loading && <AdminSkeleton variant="cards" />}
-      {!loading && !rows.length && !error && (
-        <div className="platform-card">No records match this queue.</div>
-      )}
-      <div className="platform-record-grid">
-        {!loading &&
-          rows.map((row) => {
-            const href = link(row);
-            const canAssign =
-              view === "jobs" &&
-              canDispatch &&
-              row.status === "confirmed" &&
-              row.paymentStatus === "paid" &&
-              !!row.scheduledAt &&
-              !row.assignmentId &&
-              !row.refundsMinor &&
-              !row.chargebackMinor;
-            return (
-              <article className="platform-card" key={row._id}>
-                <div className="platform-card-heading">
-                  <h2>
-                    {href ? (
-                      <Link href={href}>
-                        {row.reference ??
-                          row.legalName ??
-                          row.name ??
+      {isQueue ? (
+        <QueueTable
+          rows={error ? [] : rows}
+          quotes={view === "quotes"}
+          canDispatch={canDispatch}
+          loading={loading}
+          error={error}
+        />
+      ) : (
+        <>
+          {loading && <AdminSkeleton variant="cards" />}
+          {!loading && !rows.length && !error && (
+            <div className="platform-card">No records match this queue.</div>
+          )}
+          <div className="platform-record-grid">
+            {!loading &&
+              rows.map((row) => {
+                const href =
+                  view === "drivers"
+                    ? `/admin/drivers/${row._id}`
+                    : row.bookingId
+                      ? `/admin/jobs/${row.bookingId}`
+                      : undefined;
+                return (
+                  <article className="platform-card" key={row._id}>
+                    <div className="platform-card-heading">
+                      <h2>
+                        {href ? (
+                          <Link href={href}>
+                            {row.reference ??
+                              row.legalName ??
+                              row.name ??
+                              row.subject ??
+                              row._id.slice(-8)}
+                          </Link>
+                        ) : (
+                          (row.name ??
                           row.subject ??
-                          row._id.slice(-8)}
-                      </Link>
-                    ) : (
-                      (row.name ??
-                      row.subject ??
-                      row.reference ??
-                      row._id.slice(-8))
+                          row.reference ??
+                          row._id.slice(-8))
+                        )}
+                      </h2>
+                      <span className="platform-badge">
+                        {row.status ?? (row.active ? "approved" : "pending")}
+                      </span>
+                    </div>
+                    {!!row.photos?.length && (
+                      <div className="platform-photos">
+                        {row.photos.slice(0, 3).map((photo) => (
+                          <a
+                            href={photo.secureUrl}
+                            key={photo.secureUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={photo.secureUrl} alt="Customer waste" />
+                          </a>
+                        ))}
+                      </div>
                     )}
-                  </h2>
-                  <span className="platform-badge">
-                    {row.status ?? (row.active ? "approved" : "pending")}
-                  </span>
-                </div>
-                {!!row.photos?.length && (
-                  <div className="platform-photos">
-                    {row.photos.slice(0, 3).map((photo) => (
-                      <a
-                        href={photo.secureUrl}
-                        key={photo.secureUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={photo.secureUrl} alt="Customer waste" />
-                      </a>
-                    ))}
-                  </div>
-                )}
-                {row.customer && (
-                  <p>
-                    {row.customer.name} · {row.customer.email}
-                    <br />
-                    {row.customer.phone}
-                  </p>
-                )}
-                {row.address?.postcode && <p>{row.address.postcode}</p>}
-                {row.scheduledAt && <p>{localDate(row.scheduledAt)}</p>}
-                {row.paymentStatus && (
-                  <p>
-                    Payment: {row.paymentStatus} ·{" "}
-                    {gbp(row.price?.totalMinor ?? 0)}
-                  </p>
-                )}
-                {row.totalMinor !== undefined && (
-                  <p>Quote: {gbp(row.totalMinor)}</p>
-                )}
-                {row.offeredMinor !== undefined && (
-                  <p>Original offer: {gbp(row.offeredMinor)}</p>
-                )}
-                {row.note && <p>{row.note}</p>}
-                {row.message && <p>{row.message}</p>}
-                {row.email && <a href={`mailto:${row.email}`}>{row.email}</a>}
-                {row.phone && (
-                  <p>
-                    <a href={`tel:${row.phone}`}>{row.phone}</a>
-                  </p>
-                )}
-                {row.permitReference && (
-                  <p>
-                    Permit: {row.permitReference}
-                    <br />
-                    Recheck: {localDate(row.expiresAt)}
-                  </p>
-                )}
-                {row.event && (
-                  <p>
-                    {row.event} · {row.attempts ?? 0} delivery attempts
-                  </p>
-                )}
-                {href && (
-                  <div className="platform-actions">
-                    <Link className="btn btn-outline" href={href}>
-                      Open record →
-                    </Link>
-                    {canAssign && (
-                      <Link
-                        className="btn btn-primary"
-                        href={`${href}?tab=dispatch`}
-                      >
-                        Assign driver
-                      </Link>
+                    {row.customer && (
+                      <p>
+                        {row.customer.name} · {row.customer.email}
+                        <br />
+                        {row.customer.phone}
+                      </p>
                     )}
-                  </div>
-                )}
-              </article>
-            );
-          })}
-      </div>
+                    {row.address?.postcode && <p>{row.address.postcode}</p>}
+                    {row.scheduledAt && <p>{localDate(row.scheduledAt)}</p>}
+                    {row.paymentStatus && (
+                      <p>
+                        Payment: {row.paymentStatus} ·{" "}
+                        {gbp(row.price?.totalMinor ?? 0)}
+                      </p>
+                    )}
+                    {row.totalMinor !== undefined && (
+                      <p>Quote: {gbp(row.totalMinor)}</p>
+                    )}
+                    {row.offeredMinor !== undefined && (
+                      <p>Original offer: {gbp(row.offeredMinor)}</p>
+                    )}
+                    {row.note && <p>{row.note}</p>}
+                    {row.message && <p>{row.message}</p>}
+                    {row.email && (
+                      <a href={`mailto:${row.email}`}>{row.email}</a>
+                    )}
+                    {row.phone && (
+                      <p>
+                        <a href={`tel:${row.phone}`}>{row.phone}</a>
+                      </p>
+                    )}
+                    {row.permitReference && (
+                      <p>
+                        Permit: {row.permitReference}
+                        <br />
+                        Recheck: {localDate(row.expiresAt)}
+                      </p>
+                    )}
+                    {row.event && (
+                      <p>
+                        {row.event} · {row.attempts ?? 0} delivery attempts
+                      </p>
+                    )}
+                    {href && (
+                      <div className="platform-actions">
+                        <Link className="btn btn-outline" href={href}>
+                          Open record →
+                        </Link>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+          </div>
+        </>
+      )}
       <p className="muted">
         Queues show the first 100 matching records. Search or filter to narrow
         the list.

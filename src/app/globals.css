@@ -5525,109 +5525,101 @@ body:has(.admin-workspace) {
   margin-inline: auto;
   padding: 30px;
 }
-.admin-overview-metrics.platform-metrics {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-.admin-overview-metrics .admin-overview-metric {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 20px;
-  border: 1px solid #dce6df;
-  border-radius: 16px;
-  background: #fff;
-  color: #123b30;
-  box-shadow: 0 3px 12px rgb(18 59 48 / 3%);
-  transition:
-    border-color 150ms,
-    box-shadow 150ms,
-    background-color 150ms;
-}
-.admin-overview-metrics .admin-overview-metric:hover {
-  background: #fbfdf8;
-  border-color: #8dbb66;
-  box-shadow: 0 6px 20px rgb(18 59 48 / 8%);
-}
-.admin-metric-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 40px;
-}
-.admin-overview-metrics .admin-metric-top > span:first-child {
-  font-size: 13px;
-  line-height: 1.5;
-  font-weight: 650;
-  text-transform: none;
-  color: #526b5c;
-}
-.admin-overview-metrics .admin-metric-icon {
+.admin-overview-metrics {
   display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #edf5e6;
-  color: #497832;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  background: #dae6df;
+  border: 1px solid #dae6df;
+  border-radius: 14px;
 }
-.admin-overview-metrics .admin-metric-value {
-  margin: 8px 0 18px;
-  font-size: 38px;
-  line-height: 1;
-  font-weight: 750;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-.admin-overview-metrics .admin-metric-quote-total {
-  margin: -8px 0 12px;
-  line-height: 1.4;
-  text-transform: none;
-}
-.admin-metric-action {
+.admin-overview-metrics > * {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  padding-top: 12px;
-  margin-top: auto;
-  border-top: 1px solid #edf1eb;
-}
-.admin-overview-metrics .admin-metric-action > span {
-  font-size: 12px;
+  gap: 12px;
+  padding: 10px 16px;
+  background: white;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.4;
-  text-transform: none;
-  color: #416c2d;
+  line-height: 1.3;
+  min-height: 60px;
 }
-@media (max-width: 1200px) {
-  .admin-overview-metrics.platform-metrics {
+.admin-overview-metric strong {
+  font-size: 24px;
+  color: #03664f;
+}
+.admin-overview-metric small,
+.queue-table small {
+  display: block;
+  color: #536b61;
+  font-size: 12px;
+  font-weight: 400;
+}
+.admin-overview-metric:hover,
+.queue-table tbody tr:hover {
+  background: #f4faf6;
+}
+.admin-overview-metric:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 700px) {
+  .platform-filters.queue-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .queue-filters .input:first-child {
+    grid-column: 1 / -1;
+  }
+  .queue-filters :is(.input, .btn) {
+    padding: 8px 12px;
+    min-height: 42px;
+    height: 42px;
+    font-size: 14px;
+  }
+}
+.queue-table :is(th, td) {
+  padding: 9px 12px;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.queue-table tbody th {
+  background: inherit;
+}
+.queue-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.queue-table tr > :nth-child(6) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.queue-table .platform-badge {
+  margin: 0;
+  padding: 3px 9px;
+}
+.queue-table th a,
+.queue-table td:last-child a {
+  color: #00604d;
+  font-weight: 600;
+  line-height: 1.8;
+}
+.queue-table a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 1050px) {
+  .admin-overview-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-@media (max-width: 480px) {
-  .admin-overview-metrics.platform-metrics {
-    gap: 12px;
+  .admin-overview-metrics > * {
+    gap: 7px;
+    padding: 8px;
+    font-size: 12px;
   }
-  .admin-overview-metrics .admin-overview-metric {
-    padding: 16px 12px;
-    border-radius: 14px;
-  }
-  .admin-metric-top {
-    flex-direction: column-reverse;
-    gap: 10px;
-  }
-  .admin-overview-metrics .admin-metric-top > span:first-child {
-    min-height: 39px;
-  }
-  .admin-overview-metrics .admin-metric-value {
-    font-size: 32px;
-    margin: 8px 0 14px;
-  }
-  .admin-overview-metrics .admin-metric-action > span {
-    font-size: 11px;
+  .admin-overview-metric strong {
+    font-size: 19px;
   }
 }
 .admin-table-actions-heading,
