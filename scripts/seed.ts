@@ -3,6 +3,7 @@ config({ path: ".env.local" });
 import { connectDB } from "../src/lib/db";
 import { Service, Catalog, Zone, Slot, User } from "../src/lib/models";
 import { SERVICES, ITEMS } from "../src/lib/constants";
+import { collectionSlots } from "../src/lib/collection-slots";
 import bcrypt from "bcryptjs";
 // WARNING: Example tariffs and coverage below must be replaced with company-approved data before launch.
 async function main() {
@@ -51,43 +52,15 @@ async function main() {
       active: true,
       surchargeMinor: 0,
       capacity: 3,
-      allowedDays: [1, 2, 3, 4, 5, 6],
+      allowedDays: [0, 1, 2, 3, 4, 5, 6],
     });
   }
-  for (let i = 1; i <= 14; i++) {
-    const date = new Date();
-    date.setUTCDate(date.getUTCDate() + i);
-    const day = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/London",
-      weekday: "short",
-    }).format(date);
-    if (day === "Sun") continue;
-    for (const hour of [9, 11, 13, 15]) {
-      const start = new Date(
-        Date.UTC(
-          date.getUTCFullYear(),
-          date.getUTCMonth(),
-          date.getUTCDate(),
-          hour,
-          0,
-        ),
-      );
-      const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
-      await Slot.updateOne(
-        { zoneId: zone._id, start },
-        {
-          $setOnInsert: {
-            zoneId: zone._id,
-            start,
-            end,
-            capacity: 3,
-            reservedCount: 0,
-            active: true,
-          },
-        },
-        { upsert: true },
-      );
-    }
+  for (const slot of collectionSlots()) {
+    await Slot.updateOne(
+      { zoneId: zone._id, start: slot.start },
+      { $setOnInsert: { ...slot, reservedCount: 0, active: true } },
+      { upsert: true },
+    );
   }
   const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;

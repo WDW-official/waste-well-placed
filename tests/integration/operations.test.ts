@@ -994,6 +994,27 @@ describe("Stripe event idempotency", () => {
 });
 
 describe("UK-wide collection booking", () => {
+  it("creates Sunday windows once beyond the seed range and respects closures", async () => {
+    const sunday = new Date(Date.now() + 28 * 86400_000);
+    sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay());
+    const date = sunday.toISOString().slice(0, 10);
+    const lookup = async () => {
+      const response = await availableSlots(
+        new Request(`https://example.test/api/slots?postcode=M1%201AE&date=${date}`),
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()).slots;
+    };
+    const slots = await lookup();
+    expect(slots).toHaveLength(4);
+    expect(await lookup()).toEqual(slots);
+    const ids = slots.map((slot: { id: string }) => slot.id);
+    await Slot.updateMany({ _id: { $in: ids } }, { active: false });
+    await Slot.updateOne({ _id: ids[0] }, { active: true, capacity: 1 });
+    expect((await reserveSlot(request({ slotId: ids[0] }))).status).toBe(201);
+    expect(await lookup()).toEqual([]);
+  });
+
   it("creates a global slot and quotes/books outside any configured area without bypassing capacity", async () => {
     expect(await Zone.countDocuments()).toBe(0);
     const start = new Date(Date.now() + 2 * 86400_000);

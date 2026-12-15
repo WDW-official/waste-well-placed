@@ -9,6 +9,7 @@ import {
   request,
   type BookingDraft,
 } from "@/lib/booking-client";
+import { londonDate } from "@/lib/collection-slots";
 import { gbp } from "@/lib/utils";
 import { toast } from "sonner";
 type Slot = { id: string; start: string; end: string; remaining: number };
@@ -16,6 +17,7 @@ export default function Schedule() {
   const [d, setD] = useState<BookingDraft | null>(null),
     [date, setDate] = useState(""),
     [slots, setSlots] = useState<Slot[]>([]),
+    [loading, setLoading] = useState(true),
     [chosen, setChosen] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -24,7 +26,7 @@ export default function Schedule() {
   useEffect(() => {
     const x = loadDraft();
     setD(x);
-    setDate(x.date || new Date().toLocaleDateString("en-CA"));
+    setDate(x.date && x.date >= londonDate() ? x.date : londonDate());
   }, []);
   useEffect(() => {
     if (!date || !d?.postcode) return;
@@ -39,6 +41,9 @@ export default function Schedule() {
       })
       .catch(() => {
         if (live) setError("Could not load available slots");
+      })
+      .finally(() => {
+        if (live) setLoading(false);
       });
     return () => {
       live = false;
@@ -83,11 +88,14 @@ export default function Schedule() {
             className="input max-w-xs"
             id="date"
             type="date"
-            min={new Date().toLocaleDateString("en-CA")}
+            min={londonDate()}
             value={date}
             onChange={(e) => {
               setDate(e.target.value);
               setChosen("");
+              setSlots([]);
+              setLoading(Boolean(e.target.value));
+              setError("");
             }}
           />
           <h2 className="font-bold text-lg mt-7 mb-3">Available times</h2>
@@ -123,7 +131,8 @@ export default function Schedule() {
               </button>
             ))}
           </div>
-          {!slots.length && !error && (
+          {loading && date && d.postcode && <p role="status">Checking available times…</p>}
+          {date && !loading && !slots.length && !error && (
             <p className="muted">
               No slots are available for this date. Please select another day.
             </p>

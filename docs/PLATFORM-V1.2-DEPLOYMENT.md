@@ -29,7 +29,7 @@ The existing Next.js / React / TypeScript, MongoDB / Mongoose, Cloudinary, Strip
 
 ### Collection availability and current prices
 
-Slots can be managed under Admin → Slots. `npm run generate:slots` creates the next 14 days of national availability, Monday–Saturday, with 09:00–11:00, 11:00–13:00, 13:00–15:00 and 15:00–17:00 London-time windows and capacity three. It preserves existing overlapping windows, reservations and inactive slots. Run it only against the intended application database; it creates bookable availability. It does not run automatically.
+Slots can be managed under Admin → Slots. `npm run generate:slots` creates the next 14 days of national availability, Monday–Sunday, with 09:00–11:00, 11:00–13:00, 13:00–15:00 and 15:00–17:00 London-time windows and capacity three. It preserves existing overlapping windows, reservations and inactive slots. Run it only against the intended application database; it creates bookable availability. The availability API also creates future windows on demand for any date with no existing schedule. To close a date, keep an inactive slot on that day. Deleting all slots allows the default schedule to return.
 
 Customer item and load selectors fetch the admin price book without caching and refresh when the page regains focus or becomes visible. Only price amounts show skeleton placeholders during loading; collection cards and illustrations remain visible. Lookup errors show a retry action rather than fallback guide prices. New quotes and bookings calculate prices on the server; existing confirmed bookings retain their agreed prices.
 

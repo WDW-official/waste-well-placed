@@ -1,3 +1,4 @@
+import { londonDate, slotsForDate } from "@/lib/collection-slots";
 import { connectDB } from "@/lib/db";
 import { Slot } from "@/lib/models";
 import { postcode } from "@/lib/validation";
@@ -12,12 +13,33 @@ export async function GET(req: Request) {
     const day = new Date(`${date}T00:00:00Z`);
     if (
       !Number.isFinite(day.getTime()) ||
-      day.getTime() < Date.now() - 86400000
+      day.toISOString().slice(0, 10) !== date ||
+      date < londonDate()
     )
       return fail("Choose a future date");
     await connectDB();
     await releaseExpiredHolds();
     const end = new Date(day.getTime() + 86400000);
+    // A configured day stays authoritative even if every slot is disabled or full.
+    const configured = await Slot.exists({
+      start: { $lt: end },
+      $or: [{ start: { $gte: day } }, { end: { $gt: day } }],
+    });
+    if (!configured) {
+      const windows = slotsForDate(date).filter((s) => s.start > new Date());
+      if (windows.length) {
+        await Slot.bulkWrite(
+          windows.map((slot) => ({
+            updateOne: {
+              filter: { zoneId: null, start: slot.start },
+              update: { $setOnInsert: { ...slot, reservedCount: 0, active: true } },
+              upsert: true,
+              timestamps: false,
+            },
+          })),
+        );
+      }
+    }
     const found = await Slot.find({
       start: { $gte: day, $lt: end, $gt: new Date() },
       active: true,
