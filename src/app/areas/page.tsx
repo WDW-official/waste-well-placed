@@ -1,11 +1,14 @@
 "use client";
+import { useFieldValidation } from "@/components/validated-field";
 import { useState } from "react";
 import { PageTitle } from "@/components/page-title";
 export default function Areas() {
+  const { bindings, error } = useFieldValidation();
   const [postcode, setPostcode] = useState(""),
     [result, setResult] = useState<string | null>(null),
     [loading, setLoading] = useState(false);
   async function check() {
+    if (!bindings.ref.current?.reportValidity()) return;
     setLoading(true);
     try {
       const r = await fetch("/api/coverage/check", {
@@ -38,6 +41,9 @@ export default function Areas() {
         </label>
         <div className="flex gap-3">
           <input
+            {...bindings}
+            required
+            autoComplete="postal-code"
             id="postcode"
             className="input"
             value={postcode}
@@ -52,7 +58,8 @@ export default function Areas() {
             Check
           </button>
         </div>
-        {result && (
+        {error}
+        {result && !error && (
           <p aria-live="polite" className="card p-5 mt-5">
             {result}
           </p>

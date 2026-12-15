@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedTextarea } from "@/components/validated-field";
 import { AdminSkeleton } from "./admin-skeleton";
 import { useEffect, useState } from "react";
 import { api, localDate } from "@/lib/operations/client";
@@ -273,7 +274,7 @@ export function DriverReview({ id }: { id: string }) {
         </label>
         <label>
           Reason / review notes
-          <textarea
+          <ValidatedTextarea
             className="input"
             name="note"
             minLength={5}

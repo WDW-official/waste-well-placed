@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, moneyInput, localDate } from "@/lib/operations/client";
@@ -175,9 +179,26 @@ export function QuoteReview({ id }: { id: string }) {
             <div className="platform-form-grid">
               <label>
                 Itemised charges (description | quantity | unit price in GBP)
-                <textarea
+                <ValidatedTextarea
                   className="input"
                   name="lines"
+                  validate={(value) => {
+                    try {
+                      parseQuoteLines(value);
+                    } catch (error) {
+                      if (
+                        error instanceof Error &&
+                        error.message.startsWith("Include")
+                      )
+                        return error.message;
+                      if (
+                        error instanceof Error &&
+                        error.message.includes("out of range")
+                      )
+                        return "Use a quantity from 1 to 100 and a unit price up to £1,000,000.";
+                      return "Enter one charge per line, for example Collection | 1 | 120.00";
+                    }
+                  }}
                   placeholder={
                     "Collection | 1 | 120.00\nAccess supplement | 1 | 15.00"
                   }
@@ -186,7 +207,7 @@ export function QuoteReview({ id }: { id: string }) {
               </label>
               <label>
                 Applicable VAT amount (£)
-                <input
+                <ValidatedInput
                   className="input"
                   type="number"
                   name="vat"
@@ -197,7 +218,7 @@ export function QuoteReview({ id }: { id: string }) {
               </label>
               <label>
                 Quote expiry (your device local time)
-                <input
+                <ValidatedInput
                   className="input"
                   type="datetime-local"
                   name="expiry"
@@ -208,7 +229,12 @@ export function QuoteReview({ id }: { id: string }) {
           )}
           <label>
             Review / pricing notes
-            <textarea className="input" name="note" maxLength={1000} required />
+            <ValidatedTextarea
+              className="input"
+              name="note"
+              maxLength={1000}
+              required
+            />
           </label>
           <button className="btn btn-primary" disabled={busy}>
             Save review

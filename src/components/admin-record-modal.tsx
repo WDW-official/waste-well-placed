@@ -1,4 +1,9 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+  jsonError,
+} from "@/components/validated-field";
 
 import { useEffect, useRef, useState } from "react";
 import { Eye, Pencil, X } from "lucide-react";
@@ -330,7 +335,10 @@ export function AdminRecordModal({
                           </span>
                         </span>
                       ) : field.type === "textarea" || field.type === "json" ? (
-                        <textarea
+                        <ValidatedTextarea
+                          validate={
+                            field.type === "json" ? jsonError : undefined
+                          }
                           id={id}
                           aria-label={field.label}
                           className="input"
@@ -347,7 +355,7 @@ export function AdminRecordModal({
                           spellCheck={field.type !== "json"}
                         />
                       ) : (
-                        <input
+                        <ValidatedInput
                           id={id}
                           aria-label={field.label}
                           className="input"

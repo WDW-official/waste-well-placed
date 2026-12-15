@@ -15,13 +15,14 @@ const provider = vi.hoisted(() => ({
   refundLookup: vi.fn(),
   charge: vi.fn(),
   checkout: vi.fn(),
+  retrieve: vi.fn(),
 }));
 vi.mock("@/lib/stripe", () => ({
   stripeClient: () => ({
     webhooks: { constructEvent: () => provider.event },
     refunds: { create: provider.refund, retrieve: provider.refundLookup },
     charges: { retrieve: provider.charge },
-    checkout: { sessions: { create: provider.checkout } },
+    checkout: { sessions: { create: provider.checkout, retrieve: provider.retrieve } },
   }),
 }));
 const actor = vi.hoisted(() => ({
@@ -76,6 +77,8 @@ import {
   saveEvidence,
 } from "@/lib/operations/dispatch";
 import { POST as verify } from "@/app/api/operations/jobs/[id]/route";
+import { GET as operationsQueue } from "@/app/api/operations/route";
+import { POST as verifyCheckout } from "@/app/api/payments/verify/route";
 import { POST as webhook } from "@/app/api/payments/webhook/route";
 import { POST as submitQuote } from "@/app/api/quotes/route";
 import { PATCH as priceQuote } from "@/app/api/admin/quotes/[id]/route";
@@ -178,6 +181,7 @@ beforeEach(async () => {
   provider.refundLookup.mockReset();
   provider.charge.mockReset();
   provider.checkout.mockReset();
+  provider.retrieve.mockReset();
   const customer = await User.create({
     name: "Test customer",
     email: "customer@example.test",
@@ -925,6 +929,74 @@ describe("customer photo quotations and privacy", () => {
     expect((await DriverApplication.findById(application!._id))!.status).toBe(
       "submitted",
     );
+  });
+});
+
+describe("Admin submissions and payment refresh", () => {
+  async function queue(view = "jobs") {
+    const result = await operationsQueue(new Request(`https://example.test/api/operations?view=${view}`));
+    expect(result.status).toBe(200);
+    return (await result.json()).rows;
+  }
+  it("shows the newest submission first, even if collection is later", async () => {
+    await Booking.create({
+      reference: "OLD",
+      userId: actor.id,
+      scheduledAt: new Date(Date.now() - 3600_000),
+      createdAt: new Date(Date.now() - 86400_000),
+    });
+    expect((await queue())[0]._id).toBe(bookingId);
+    await Quote.create({ reference: "OLDER", createdAt: new Date(0) });
+    await Quote.create({ reference: "NEWER" });
+    expect((await queue("quotes"))[0].reference).toBe("NEWER");
+  });
+  async function pending() {
+    await Booking.updateOne({ _id: bookingId }, { paymentStatus: "pending", status: "pending_payment" });
+    await Payment.create({ bookingId, providerRef: "cs_stored", amountMinor: 12000 });
+    return {
+      id: "cs_stored", metadata: { bookingId }, currency: "gbp", amount_total: 12000,
+      payment_status: "paid",
+      payment_intent: { id: "pi_stored", latest_charge: { amount_refunded: 0, disputed: false } },
+    };
+  }
+  it("recovers missed checkout events for staff and handles a webhook replay once", async () => {
+    const checkout = await pending();
+    provider.retrieve.mockResolvedValue(checkout);
+    expect((await verifyCheckout(request({ bookingId }))).status).toBe(200);
+    expect(provider.retrieve).toHaveBeenCalledWith("cs_stored", expect.anything());
+    expect((await queue())[0]).toMatchObject({ paymentStatus: "paid", status: "confirmed", paidMinor: 12000 });
+    provider.event = { type: "checkout.session.completed", id: "evt_retry", data: { object: checkout } };
+    expect((await webhook(new Request("https://example.test/api/payments/webhook", {
+      method: "POST", headers: { "stripe-signature": "test" }, body: "synthetic",
+    }))).status).toBe(200);
+    expect(await Audit.countDocuments({ action: "payment.verified" })).toBe(1);
+    expect(await Notification.countDocuments({ event: "booking_confirmed" })).toBe(1);
+    expect(await Payment.findOne({ bookingId })).toMatchObject({ providerIntentId: "pi_stored", status: "paid" });
+  });
+  it("restricts customer verification to their own stored checkout", async () => {
+    const checkout = await pending();
+    actor.role = "customer";
+    expect((await verifyCheckout(request({ bookingId }))).status).toBe(404);
+    expect(provider.retrieve).not.toHaveBeenCalled();
+    actor.id = String((await Booking.findById(bookingId))!.userId);
+    provider.retrieve.mockResolvedValue(checkout);
+    expect((await verifyCheckout(request({ bookingId }))).status).toBe(200);
+    expect((await Booking.findById(bookingId))?.paymentStatus).toBe("paid");
+  });
+  it("does not confirm unmatched, unpaid, disputed or refunded sessions", async () => {
+    const checkout = await pending();
+    for (const change of [
+      { id: "cs_other" }, { metadata: { bookingId: "wrong" } }, { currency: "usd" },
+      { amount_total: 100 }, { payment_intent: { latest_charge: { disputed: true } } },
+      { payment_intent: { latest_charge: { amount_refunded: 1 } } },
+    ]) {
+      provider.retrieve.mockResolvedValueOnce({ ...checkout, ...change });
+      expect((await verifyCheckout(request({ bookingId }))).status).toBe(409);
+    }
+    provider.retrieve.mockResolvedValueOnce({ ...checkout, payment_status: "unpaid" });
+    expect((await verifyCheckout(request({ bookingId }))).status).toBe(200);
+    expect((await Booking.findById(bookingId))?.paymentStatus).toBe("pending");
+    expect(await Audit.countDocuments({ action: "payment.verified" })).toBe(0);
   });
 });
 

@@ -1,9 +1,11 @@
 "use client";
+import { ValidatedInput } from "@/components/validated-field";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/operations/client";
 export function PasswordRecovery({ token }: { token?: string }) {
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
@@ -47,10 +49,11 @@ export function PasswordRecovery({ token }: { token?: string }) {
         <>
           <label>
             New password
-            <input
+            <ValidatedInput
               className="input"
               type="password"
               name="password"
+              onChange={(event) => setPassword(event.target.value)}
               autoComplete="new-password"
               minLength={12}
               maxLength={120}
@@ -59,10 +62,15 @@ export function PasswordRecovery({ token }: { token?: string }) {
           </label>
           <label>
             Confirm password
-            <input
+            <ValidatedInput
               className="input"
               type="password"
               name="confirmPassword"
+              validate={(value) =>
+                value !== password
+                  ? "Enter the same password in both fields."
+                  : undefined
+              }
               autoComplete="new-password"
               minLength={12}
               maxLength={120}
@@ -73,7 +81,7 @@ export function PasswordRecovery({ token }: { token?: string }) {
       ) : (
         <label>
           Email address
-          <input
+          <ValidatedInput
             className="input"
             type="email"
             name="email"

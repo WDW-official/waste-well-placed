@@ -1,4 +1,5 @@
 "use client";
+import { RequiredCheck } from "@/components/validated-field";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useCurrentEstimate } from "@/components/use-current-estimate";
@@ -110,13 +111,13 @@ export default function Checkout() {
               </dd>
             </div>
           </dl>
-          <label className="flex items-start gap-3 mt-8 text-sm">
-            <input
-              className="mt-1"
-              type="checkbox"
-              checked={accepted}
-              onChange={(e) => setAccepted(e.target.checked)}
-            />
+          <RequiredCheck
+            labelClass="flex items-start gap-3 mt-8 text-sm"
+            prompt="Confirm your collection details and agreement to the terms before paying."
+            className="mt-1"
+            checked={accepted}
+            onChange={(e) => setAccepted(e.target.checked)}
+          >
             <span>
               I have reviewed my collection details and agree to the{" "}
               <Link
@@ -136,7 +137,7 @@ export default function Checkout() {
               </Link>
               .
             </span>
-          </label>
+          </RequiredCheck>
         </div>
         <aside className="card p-7 h-fit">
           <h2 className="font-bold text-xl">Order summary</h2>

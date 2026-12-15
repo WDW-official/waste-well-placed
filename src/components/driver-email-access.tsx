@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/validated-field";
 import { useState } from "react";
 import { api } from "@/lib/operations/client";
 
@@ -39,7 +40,7 @@ export function DriverEmailAccess() {
       </p>
       <label>
         Email address
-        <input
+        <ValidatedInput
           className="input"
           name="email"
           type="email"

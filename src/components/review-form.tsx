@@ -1,4 +1,9 @@
 "use client";
+import {
+  RequiredCheck,
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { useState } from "react";
 import { api } from "@/lib/operations/client";
 import { Select } from "./select";
@@ -34,7 +39,7 @@ export function ReviewForm({ bookingId }: { bookingId: string }) {
       <h2 className="text-xl font-bold">Review your collection</h2>
       <label>
         Public display name
-        <input className="input" name="name" required maxLength={80} />
+        <ValidatedInput className="input" name="name" required maxLength={80} />
       </label>
       <label>
         Rating
@@ -49,7 +54,7 @@ export function ReviewForm({ bookingId }: { bookingId: string }) {
       </label>
       <label>
         Your review
-        <textarea
+        <ValidatedTextarea
           className="input"
           name="text"
           required
@@ -57,10 +62,14 @@ export function ReviewForm({ bookingId }: { bookingId: string }) {
           maxLength={2000}
         />
       </label>
-      <label className="platform-checkbox">
-        <input type="checkbox" name="consent" required />I agree that my display
-        name and review may be published after moderation.
-      </label>
+      <RequiredCheck
+        labelClass="platform-checkbox"
+        prompt="Confirm that your review may be published."
+        name="consent"
+      >
+        I agree that my display name and review may be published after
+        moderation.
+      </RequiredCheck>
       <button className="btn btn-primary" disabled={busy}>
         {busy ? "Submitting…" : "Submit review"}
       </button>

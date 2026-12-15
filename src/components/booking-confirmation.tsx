@@ -8,6 +8,7 @@ export function BookingConfirmation({ reference }: { reference: string }) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     let attempts = 0;
+    let checkedStripe = false;
     async function check() {
       try {
         const response = await fetch(
@@ -22,6 +23,18 @@ export function BookingConfirmation({ reference }: { reference: string }) {
             if (sessionStorage.getItem("wwp_pending_booking") === booking.id)
               clearDraft();
             return;
+          }
+          if (!checkedStripe && booking.paymentStatus === "pending") {
+            checkedStripe = true;
+            // The server looks up the stored session. Redirect parameters never prove payment.
+            const result = await fetch("/api/payments/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ bookingId: booking.id }),
+            });
+            if (stopped) return;
+            if (result.ok && (await result.json()).paymentStatus === "paid")
+              return void check();
           }
           if (["cancelled", "expired"].includes(booking.status)) {
             setStatus(booking.status);

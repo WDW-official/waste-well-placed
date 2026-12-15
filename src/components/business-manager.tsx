@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/validated-field";
 import { AdminSkeleton } from "./admin-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/operations/client";
@@ -72,7 +73,7 @@ export function BusinessManager() {
             ].map(([name, label]) => (
               <label key={name}>
                 {label}
-                <input
+                <ValidatedInput
                   className="input"
                   name={name}
                   type={name.endsWith("Email") ? "email" : "text"}

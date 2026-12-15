@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/operations/client";
 import { Select } from "./select";
@@ -96,7 +100,7 @@ export function BookingChangeForm({
             {kind === "reschedule" && (
               <label>
                 Preferred date
-                <input
+                <ValidatedInput
                   className="input"
                   name="preferredDate"
                   type="date"
@@ -107,7 +111,7 @@ export function BookingChangeForm({
             )}
             <label>
               Reason
-              <textarea
+              <ValidatedTextarea
                 className="input"
                 name="reason"
                 required

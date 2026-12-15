@@ -1,4 +1,10 @@
 "use client";
+import { driverFieldError } from "@/lib/operations/driver-field-error";
+import {
+  RequiredChoice,
+  RequiredCheck,
+  ValidatedInput,
+} from "@/components/validated-field";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/operations/client";
@@ -150,7 +156,6 @@ export function DriverApplicationForm({
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [validationAttempted, setValidationAttempted] = useState(false);
   const [message, setMessage] = useState("");
   async function load() {
     try {
@@ -315,10 +320,16 @@ export function DriverApplicationForm({
     );
   return (
     <form
-      className={`platform-card platform-form${validationAttempted ? " driver-validation-attempted" : ""}`}
-      onInvalidCapture={() => setValidationAttempted(true)}
+      className="platform-card platform-form"
       onSubmit={(event) => {
         event.preventDefault();
+        if (
+          step === 5 &&
+          event.currentTarget.querySelector('input[type="file"]:disabled')
+        ) {
+          setError("Wait for document uploads to finish before continuing.");
+          return;
+        }
         if (step === 1 && values.hasFullUkLicence !== "true") {
           setError("You’re not eligible without a full UK driving licence.");
           return;
@@ -328,7 +339,6 @@ export function DriverApplicationForm({
           return;
         }
         setError("");
-        setValidationAttempted(false);
         if (step < stages.length - 1) setStep(step + 1);
         else void save("submit");
       }}
@@ -345,7 +355,7 @@ export function DriverApplicationForm({
         <p className="platform-notice">{application.reviewNotes}</p>
       )}
       {(step === 1 || step === 2) && (
-        <fieldset>
+        <RequiredChoice key={step} prompt="Choose yes or no to continue.">
           <legend className="font-bold mb-3">
             {step === 1
               ? "Do you have a full UK driving licence?"
@@ -385,7 +395,7 @@ export function DriverApplicationForm({
               activation.
             </p>
           )}
-        </fieldset>
+        </RequiredChoice>
       )}
       <div className="platform-form-grid">
         {((step === 1 && values.hasFullUkLicence !== "true") ||
@@ -395,8 +405,19 @@ export function DriverApplicationForm({
         ).map((field) => (
           <label key={field.key}>
             {field.label}
-            <input
+            <ValidatedInput
               className="input"
+              name={field.key}
+              prompt={
+                field.key === "basedIn"
+                  ? "Enter your town or city."
+                  : field.key === "vehicleMakeModel"
+                    ? "Enter your van’s make and model, for example Ford Transit."
+                    : field.key === "vanSize"
+                      ? "Enter your van size, for example medium van."
+                      : undefined
+              }
+              validate={(value) => driverFieldError(field.key, value, values)}
               type={field.type ?? "text"}
               min={field.type === "number" ? 0 : undefined}
               step={field.type === "number" ? "any" : undefined}
@@ -407,9 +428,6 @@ export function DriverApplicationForm({
                 setValues({ ...values, [field.key]: event.target.value })
               }
             />
-            {step === 2 && (
-              <span className="field-error driver-field-error">Complete this vehicle detail.</span>
-            )}
             {field.help && <small>{field.help}</small>}
           </label>
         ))}
@@ -427,21 +445,20 @@ export function DriverApplicationForm({
         </label>
       )}
       {step === 2 && values.ownsVan === "true" && (
-        <label className="platform-checkbox">
-          <input
-            type="checkbox"
-            required
-            checked={!!checks.vehicleTaxConfirmed}
-            onChange={(event) =>
-              setChecks({
-                ...checks,
-                vehicleTaxConfirmed: event.target.checked,
-              })
-            }
-          />
+        <RequiredCheck
+          labelClass="platform-checkbox"
+          prompt="Confirm this statement to continue."
+          checked={!!checks.vehicleTaxConfirmed}
+          onChange={(event) =>
+            setChecks({
+              ...checks,
+              vehicleTaxConfirmed: event.target.checked,
+            })
+          }
+        >
           I confirm current vehicle tax and appropriate insured business/waste
           use
-        </label>
+        </RequiredCheck>
       )}
       {step === 4 && (
         <p className="muted">
@@ -470,6 +487,7 @@ export function DriverApplicationForm({
                   key={kind}
                   label={kind.replaceAll("_", " ")}
                   purpose="driver_document"
+                  required
                   value={documents[kind] ?? []}
                   onChange={(ids) =>
                     setDocuments((current) => ({ ...current, [kind]: ids }))
@@ -504,17 +522,17 @@ export function DriverApplicationForm({
               "I acknowledge that work arrangements and contract terms require review before activation",
             ],
           ].map(([key, label]) => (
-            <label className="platform-checkbox" key={key}>
-              <input
-                type="checkbox"
-                required
-                checked={!!checks[key]}
-                onChange={(event) =>
-                  setChecks({ ...checks, [key]: event.target.checked })
-                }
-              />
+            <RequiredCheck
+              labelClass="platform-checkbox"
+              key={key}
+              prompt="Confirm this statement to continue."
+              checked={!!checks[key]}
+              onChange={(event) =>
+                setChecks({ ...checks, [key]: event.target.checked })
+              }
+            >
               {label}
-            </label>
+            </RequiredCheck>
           ))}
           <Link href="/privacy" className="underline">
             Read privacy information
@@ -538,7 +556,6 @@ export function DriverApplicationForm({
             type="button"
             className="btn btn-outline"
             onClick={() => {
-              setValidationAttempted(false);
               setError("");
               setStep(step - 1);
             }}

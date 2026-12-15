@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { AddressLookup } from "@/components/address-lookup";
 import { PhoneInput } from "@/components/phone-input";
 import { useEffect, useState } from "react";
@@ -305,9 +309,10 @@ export default function Details() {
                             <label className="label" htmlFor="quote-name">
                               Your name
                             </label>
-                            <input
+                            <ValidatedInput
                               className="input"
                               id="quote-name"
+                              prompt="Enter your full name."
                               autoComplete="name"
                               required
                               minLength={2}
@@ -321,7 +326,7 @@ export default function Details() {
                             <label className="label" htmlFor="quote-email">
                               Email for your collection details
                             </label>
-                            <input
+                            <ValidatedInput
                               className="input"
                               id="quote-email"
                               type="email"
@@ -354,7 +359,6 @@ export default function Details() {
                         </p>
                         <button
                           className="btn btn-primary quote-next"
-                          disabled={!contactValid}
                           type="submit"
                         >
                           Next
@@ -407,8 +411,9 @@ export default function Details() {
                             <label className="label" htmlFor="line1">
                               Address line 1
                             </label>
-                            <input
+                            <ValidatedInput
                               id="line1"
+                              prompt="Enter your house number or building name and street."
                               className="input"
                               required
                               minLength={4}
@@ -423,8 +428,9 @@ export default function Details() {
                             <label className="label" htmlFor="city">
                               Town / city / area
                             </label>
-                            <input
+                            <ValidatedInput
                               id="city"
+                              prompt="Enter your town, city or area."
                               required
                               minLength={2}
                               maxLength={100}
@@ -440,7 +446,7 @@ export default function Details() {
                               Anything we should know about access?{" "}
                               <span className="muted">(optional)</span>
                             </label>
-                            <textarea
+                            <ValidatedTextarea
                               id="notes"
                               className="input min-h-24"
                               maxLength={500}
@@ -453,7 +459,6 @@ export default function Details() {
                         <button
                           className="btn btn-primary quote-next"
                           type="submit"
-                          disabled={!addressValid}
                         >
                           Next
                           <ArrowRight size={18} />

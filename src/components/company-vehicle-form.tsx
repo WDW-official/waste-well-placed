@@ -1,4 +1,9 @@
 "use client";
+import {
+  RequiredCheck,
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { useState } from "react";
 import { api } from "@/lib/operations/client";
 import { PrivateFileInput } from "./private-file-input";
@@ -72,7 +77,7 @@ export function CompanyVehicleForm({
             ].map(([name, label, type]) => (
               <label key={name}>
                 {label}
-                <input
+                <ValidatedInput
                   className="input"
                   name={name}
                   type={type}
@@ -83,10 +88,13 @@ export function CompanyVehicleForm({
               </label>
             ))}
           </div>
-          <label className="platform-checkbox">
-            <input type="checkbox" name="vehicleTaxConfirmed" required />
+          <RequiredCheck
+            labelClass="platform-checkbox"
+            prompt="Confirm vehicle tax and insured use."
+            name="vehicleTaxConfirmed"
+          >
             Vehicle tax and insured business/waste use confirmed
-          </label>
+          </RequiredCheck>
           <div className="platform-form-grid">
             {[
               "insurance",
@@ -108,7 +116,12 @@ export function CompanyVehicleForm({
           </div>
           <label>
             Assignment notes
-            <textarea className="input" name="note" required minLength={5} />
+            <ValidatedTextarea
+              className="input"
+              name="note"
+              required
+              minLength={5}
+            />
           </label>
           {error && (
             <p role="alert" className="field-error">

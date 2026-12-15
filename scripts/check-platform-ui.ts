@@ -2,7 +2,8 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { once } from "node:events";
+import { cp, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -19,8 +20,11 @@ import {
 import { DriverApplication } from "../src/lib/operations/models";
 import { adminLinks } from "../src/lib/admin-links";
 async function main() {
-  const directory = resolve(process.argv[2] ?? ".");
+  const project = resolve(process.argv[2] ?? ".");
   const output = await mkdtemp(resolve(tmpdir(), "wwp-platform-ui-"));
+  // A second dev compiler in the project can overwrite the running app's route manifests.
+  const testApp = process.env.UI_DEV ? resolve(output, "app-copy") : null;
+  const directory = testApp ?? project;
   const replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   const secret = randomBytes(32).toString("hex");
   const port = 3437;
@@ -34,6 +38,25 @@ async function main() {
   let server: ReturnType<typeof spawn> | undefined;
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
+    if (testApp) {
+      for (const entry of [
+        "src",
+        "public",
+        "package.json",
+        "next.config.ts",
+        "postcss.config.mjs",
+        "tsconfig.json",
+      ]) {
+        await cp(resolve(project, entry), resolve(testApp, entry), {
+          recursive: true,
+        });
+      }
+      await symlink(
+        resolve(project, "node_modules"),
+        resolve(testApp, "node_modules"),
+        "junction",
+      );
+    }
     await mongoose.connect(replica.getUri("wwp_ui_test"));
     const owner = await User.create({
       name: "UI test owner",
@@ -439,6 +462,14 @@ async function main() {
             throw Error("Homepage banner must link to the booking flow");
           await banner.screenshot({ path: resolve(output, `${width}-homepage-banner.png`) });
         }
+        if (scenario.path === "/driver/apply" && scenario.userId) {
+          const field = page.locator('input[name="postcode"]');
+          await field.fill("bad");
+          await field.blur();
+          await page.getByText(/Enter a full UK postcode/).waitFor();
+          await field.fill("SW1A 1AA");
+          await page.getByText(/Enter a full UK postcode/).waitFor({ state: "hidden" });
+        }
         if (scenario.path === "/driver/apply" && !scenario.userId) {
           const form = page.locator(".driver-start-card");
           await form.locator('input[name="licenceAnswer"][value="yes"]').check();
@@ -569,6 +600,24 @@ async function main() {
             .waitFor();
         }
         if (addressPage) {
+          const email = page.locator("#quote-email");
+          await email.fill("not-an-email");
+          if (await email.getAttribute("aria-invalid"))
+            throw Error("Email error displayed before leaving the input");
+          await email.blur();
+          await page.getByText(/Enter an email address, for example/).waitFor();
+          if (scenario.path === "/book/details") {
+            await page.getByRole("button", { name: "Next", exact: true }).click();
+            if (!(await email.isVisible())) throw Error("Invalid contact advanced to the next step");
+          }
+          await email.fill("customer@example.test");
+          await page.getByText(/Enter an email address, for example/).waitFor({ state: "hidden" });
+          const phone = page.locator("#quote-phone");
+          await phone.fill("123");
+          await phone.blur();
+          await page.getByText(/Enter a complete phone number/).waitFor();
+          await phone.fill("07700 900123");
+          await page.getByText(/Enter a complete phone number/).waitFor({ state: "hidden" });
           if (scenario.path === "/book/details")
             await page
               .getByRole("button", { name: "Next", exact: true })
@@ -1119,7 +1168,25 @@ async function main() {
             );
         }
         if (width === 1440 && scenario.path === "/admin/jobs") {
+          // Simulate an update while the queue is open, then a successful manual check.
+          await Booking.updateOne({ _id: booking._id }, {
+            $set: { paymentStatus: "pending", status: "pending_payment" },
+          });
+          await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+          const check = page.getByRole("button", { name: "Check Stripe" });
+          await check.waitFor();
+          await page.route("**/api/payments/verify", async (route) => {
+            if (route.request().postDataJSON().bookingId !== String(booking._id))
+              throw Error("Payment check used the wrong job");
+            await Booking.updateOne({ _id: booking._id }, {
+              $set: { paymentStatus: "paid", status: "confirmed" },
+            });
+            await route.fulfill({ json: { paymentStatus: "paid" } });
+          });
+          await check.click();
+          await page.getByRole("cell", { name: /^paid$/i }).waitFor();
           await page.getByRole("link", { name: "Assign driver", exact: true }).click();
+          await page.waitForURL(`${origin}/admin/jobs/${booking._id}?tab=dispatch`);
           await page.getByRole("tab", { name: "Assign driver", selected: true }).waitFor();
           await page.getByRole("button", { name: "Send driver offer" }).waitFor();
         }
@@ -1178,7 +1245,11 @@ async function main() {
     );
   } finally {
     await browser?.close();
-    server?.kill("SIGTERM");
+    if (server && server.exitCode === null && server.signalCode === null) {
+      const stopped = once(server, "exit");
+      if (server.kill("SIGTERM")) await stopped;
+    }
+    if (testApp) await rm(testApp, { recursive: true, force: true });
     await mongoose.disconnect();
     await replica.stop();
   }

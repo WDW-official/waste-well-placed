@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { uploadPrivate } from "@/lib/operations/client";
 export function PrivateFileInput({
   label,
@@ -7,21 +7,44 @@ export function PrivateFileInput({
   value,
   onChange,
   multiple = false,
+  required = false,
 }: {
   label: string;
   purpose: string;
   value: string[];
   onChange: (ids: string[]) => void;
   multiple?: boolean;
+  required?: boolean;
 }) {
+  const id = useId();
+  const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const missing = required && !value.length;
+  const message =
+    error ||
+    (missing && touched && !busy
+      ? `Upload ${label} evidence to continue.`
+      : "");
   return (
     <div className="platform-upload">
       <label className="label">
         {label}
         <input
           type="file"
+          required={missing}
+          aria-invalid={!!message || undefined}
+          aria-describedby={message ? id : undefined}
+          onBlur={() => setTouched(true)}
+          onInvalid={(event) => {
+            event.preventDefault();
+            setTouched(true);
+            if (
+              event.currentTarget.form?.querySelector("input:invalid") ===
+              event.currentTarget
+            )
+              event.currentTarget.focus();
+          }}
           accept={
             purpose === "quote"
               ? "image/jpeg,image/png,image/webp"
@@ -54,9 +77,9 @@ export function PrivateFileInput({
         />
       </label>
       {busy && <p role="status">Uploading securely…</p>}
-      {error && (
-        <p className="field-error" role="alert">
-          {error}
+      {message && (
+        <p id={id} className="field-error" role="alert">
+          {message}
         </p>
       )}
       <div className="platform-files">

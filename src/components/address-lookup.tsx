@@ -1,4 +1,5 @@
 "use client";
+import { useFieldValidation } from "./validated-field";
 
 import { useEffect, useRef, useState } from "react";
 import { MapPin, Search, LoaderCircle } from "lucide-react";
@@ -18,6 +19,7 @@ export function AddressLookup({
   manualInputId: string;
   required?: boolean;
 }) {
+  const { bindings, error: fieldError } = useFieldValidation();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -26,6 +28,7 @@ export function AddressLookup({
   useEffect(() => () => controller.current?.abort(), []);
 
   async function find() {
+    if (!bindings.ref.current?.checkValidity()) return;
     const version = ++request.current;
     controller.current?.abort();
     const abort = new AbortController();
@@ -76,6 +79,7 @@ export function AddressLookup({
         <div className="address-lookup-input">
           <MapPin size={18} aria-hidden="true" />
           <input
+            {...bindings}
             id={id}
             className="input"
             required={required}
@@ -117,6 +121,7 @@ export function AddressLookup({
           {busy ? "Checking…" : "Find area"}
         </button>
       </div>
+      {fieldError}
       {error && (
         <p className="field-error" role="alert">
           {error}
@@ -127,13 +132,15 @@ export function AddressLookup({
           {message}
         </p>
       )}
-      {/* <button
-        className="address-lookup-manual"
-        type="button"
-        onClick={() => document.getElementById(manualInputId)?.focus()}
-      >
-        Enter address manually
-      </button> */}
+      {error && (
+        <button
+          className="address-lookup-manual"
+          type="button"
+          onClick={() => document.getElementById(manualInputId)?.focus()}
+        >
+          Enter address manually
+        </button>
+      )}
     </div>
   );
 }

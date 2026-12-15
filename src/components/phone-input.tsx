@@ -1,4 +1,5 @@
 "use client";
+import { useFieldValidation } from "./validated-field";
 
 import { useEffect, useRef, useState } from "react";
 import {
@@ -94,6 +95,10 @@ export function PhoneInput({
     onValueChange(number);
   }
 
+  const { bindings, error } = useFieldValidation({
+    country,
+    "aria-describedby": failed ? `${id}-country-status` : undefined,
+  });
   const selected = phoneCountry(country);
   const available = countries.length ? countries : [selected];
 
@@ -123,6 +128,7 @@ export function PhoneInput({
           }))}
         />
         <input
+          {...bindings}
           id={id}
           type="tel"
           autoComplete="tel-national"
@@ -134,7 +140,6 @@ export function PhoneInput({
           minLength={required ? 8 : undefined}
           maxLength={30}
           value={text}
-          aria-describedby={failed ? `${id}-country-status` : undefined}
           onChange={(event) => {
             const raw = event.target.value;
             const parsed = raw.startsWith("+")
@@ -154,6 +159,7 @@ export function PhoneInput({
           }}
         />
       </div>
+      {error}
       {failed && (
         <p
           id={`${id}-country-status`}

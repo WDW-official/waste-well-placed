@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { AdminSkeleton } from "./admin-skeleton";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/operations/client";
@@ -101,7 +105,10 @@ export function CompanySettings() {
           ].map(([key, label]) => (
             <label key={key}>
               {label}
-              <input
+              <ValidatedInput
+                type={
+                  key === "email" ? "email" : key === "phone" ? "tel" : "text"
+                }
                 className="input"
                 disabled={!data.canEdit}
                 value={String(values[key] ?? "")}
@@ -134,7 +141,7 @@ export function CompanySettings() {
         ))}
         <label>
           VAT rate (0.2 means 20%)
-          <input
+          <ValidatedInput
             className="input"
             type="number"
             min="0"
@@ -157,7 +164,7 @@ export function CompanySettings() {
         ].map(([key, label]) => (
           <label key={key}>
             {label}
-            <textarea
+            <ValidatedTextarea
               className="input min-h-40"
               disabled={!data.canEdit}
               value={String(values[key] ?? "")}

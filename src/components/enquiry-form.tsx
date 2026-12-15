@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { PhoneInput } from "@/components/phone-input";
 import { useState } from "react";
 import { request } from "@/lib/booking-client";
@@ -61,9 +65,13 @@ export function EnquiryForm({
                 }
               />
             ) : (
-              <input
+              <ValidatedInput
                 className="input"
                 type={x.type}
+                minLength={x.key === "name" ? 2 : undefined}
+                maxLength={
+                  x.key === "name" ? 100 : x.key === "company" ? 160 : undefined
+                }
                 required={["name", "email"].includes(x.key)}
                 id={x.key}
                 value={f[x.key as keyof typeof f]}
@@ -78,7 +86,7 @@ export function EnquiryForm({
       <label className="label mt-5" htmlFor="message">
         Tell us how we can help
       </label>
-      <textarea
+      <ValidatedTextarea
         id="message"
         required
         minLength={10}

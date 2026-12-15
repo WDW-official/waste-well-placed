@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/validated-field";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCurrentEstimate } from "@/components/use-current-estimate";
@@ -84,10 +85,11 @@ export default function Schedule() {
           <label htmlFor="date" className="label">
             Collection date
           </label>
-          <input
+          <ValidatedInput
             className="input max-w-xs"
             id="date"
             type="date"
+            required
             min={londonDate()}
             value={date}
             onChange={(e) => {
@@ -131,7 +133,9 @@ export default function Schedule() {
               </button>
             ))}
           </div>
-          {loading && date && d.postcode && <p role="status">Checking available times…</p>}
+          {loading && date && d.postcode && (
+            <p role="status">Checking available times…</p>
+          )}
           {date && !loading && !slots.length && !error && (
             <p className="muted">
               No slots are available for this date. Please select another day.

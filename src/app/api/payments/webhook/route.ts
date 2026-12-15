@@ -1,10 +1,11 @@
+import { confirmCheckout } from "@/lib/checkout-payment";
 import { expireUnpaidBooking } from "@/lib/slot-holds";
 import { stripeClient } from "@/lib/stripe";
 import { connectDB } from "@/lib/db";
 import { Payment, Booking } from "@/lib/models";
 import { RefundRequest } from "@/lib/workflow-models";
 import { Payout, ProviderEvent } from "@/lib/operations/models";
-import { audit, notify, notifyStaff } from "@/lib/operations/events";
+import { audit, notifyStaff } from "@/lib/operations/events";
 export async function POST(req: Request) {
   const signature = req.headers.get("stripe-signature");
   if (!signature || !process.env.STRIPE_WEBHOOK_SECRET)
@@ -25,137 +26,7 @@ export async function POST(req: Request) {
       event.type === "checkout.session.completed" ||
       event.type === "checkout.session.async_payment_succeeded"
     ) {
-      const checkout = event.data.object;
-      if (!checkout.metadata?.bookingId || checkout.payment_status !== "paid")
-        return new Response("OK");
-      const bookingId = checkout.metadata.bookingId;
-      await db.connection.transaction(async (session) => {
-        const payment = await Payment.findOne({
-          providerRef: checkout.id,
-          bookingId,
-        }).session(session);
-        if (
-          !payment ||
-          payment.amountMinor !== checkout.amount_total ||
-          checkout.currency !== "gbp"
-        )
-          throw Error("Payment mismatch");
-        const changed = await Booking.findOneAndUpdate(
-          {
-            _id: bookingId,
-            paymentStatus: "pending",
-            status: "pending_payment",
-            "price.totalMinor": checkout.amount_total,
-          },
-          {
-            $set: {
-              paymentStatus: "paid",
-              paidMinor: checkout.amount_total,
-              status: "confirmed",
-            },
-            $inc: { version: 1 },
-            $push: {
-              events: {
-                status: "confirmed",
-                at: new Date(),
-                note: "Stripe payment verified",
-              },
-            },
-          },
-          { new: true, session },
-        );
-        await Payment.updateOne(
-          { _id: payment._id },
-          {
-            $set: {
-              status: "paid",
-              verifiedAt: new Date(),
-              rawEventId: event.id,
-              providerIntentId:
-                typeof checkout.payment_intent === "string"
-                  ? checkout.payment_intent
-                  : checkout.payment_intent?.id,
-            },
-          },
-          { session },
-        );
-        if (!changed) {
-          const late = await Booking.findOneAndUpdate(
-            {
-              _id: bookingId,
-              paymentStatus: "pending",
-              slotReleasedAt: { $exists: true },
-            },
-            {
-              $set: {
-                paymentStatus: "paid",
-                paidMinor: checkout.amount_total,
-                status: "payment_review",
-              },
-              $inc: { version: 1 },
-              $push: {
-                events: {
-                  status: "payment_review",
-                  at: new Date(),
-                  note: "Payment arrived after the slot was released; staff must arrange collection or refund.",
-                },
-              },
-            },
-            { new: true, session },
-          );
-          if (late) {
-            await notifyStaff(
-              `booking:${bookingId}:late-payment`,
-              "late_payment",
-              late.reference ?? bookingId,
-              "Payment arrived after capacity was released. Review for a new slot or refund.",
-              `/admin/jobs/${bookingId}`,
-              session,
-            );
-            await notify(
-              {
-                key: `booking:${bookingId}:payment-review`,
-                event: "payment_review",
-                reference: late.reference ?? bookingId,
-                recipientId: String(late.userId),
-                subject: "Your payment needs a collection review",
-                message:
-                  "We received your payment after the reservation ended. Our team will contact you to arrange a collection or refund.",
-                href: `/account/bookings/${bookingId}`,
-              },
-              session,
-            );
-          }
-          return;
-        }
-        await audit(
-          "stripe",
-          "payment.verified",
-          bookingId,
-          { eventId: event.id },
-          session,
-        );
-        await notify(
-          {
-            key: `booking:${bookingId}:paid`,
-            event: "booking_confirmed",
-            reference: changed.reference ?? bookingId,
-            recipientId: String(changed.userId),
-            subject: "Your collection is confirmed",
-            message: `Your payment for ${changed.reference} has been verified. Your collection is in the dispatch queue.`,
-            href: `/account/bookings/${bookingId}`,
-          },
-          session,
-        );
-        await notifyStaff(
-          `booking:${bookingId}:paid`,
-          "paid_unassigned",
-          changed.reference ?? bookingId,
-          "Paid collection is ready for load planning and dispatch.",
-          `/admin/jobs/${bookingId}`,
-          session,
-        );
-      });
+      await confirmCheckout(event.data.object, event.id);
     }
     if (event.type === "checkout.session.expired") {
       const checkout = event.data.object;

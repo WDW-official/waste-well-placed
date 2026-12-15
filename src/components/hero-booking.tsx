@@ -1,4 +1,5 @@
 "use client";
+import { useFieldValidation } from "./validated-field";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -45,6 +46,7 @@ const tabs = [
 
 export function HeroBooking() {
   const [tab, setTab] = useState("load");
+  const { bindings, error: postcodeError } = useFieldValidation();
   const [postcode, setPostcode] = useState("");
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
@@ -136,20 +138,24 @@ export function HeroBooking() {
           </div>
         ) : (
           <div className="booking-fields">
-            <div className="input-with-icon">
-              <MapPin aria-hidden="true" />
-              <input
-                id="hero-postcode"
-                aria-label="UK postcode"
-                required
-                autoComplete="postal-code"
-                className="input"
-                disabled={busy}
-                value={postcode}
-                onChange={(e) => setPostcode(e.target.value)}
-                placeholder="Collection postcode"
-                maxLength={10}
-              />
+            <div>
+              <div className="input-with-icon">
+                <MapPin aria-hidden="true" />
+                <input
+                  {...bindings}
+                  id="hero-postcode"
+                  aria-label="UK postcode"
+                  required
+                  autoComplete="postal-code"
+                  className="input"
+                  disabled={busy}
+                  value={postcode}
+                  onChange={(e) => setPostcode(e.target.value)}
+                  placeholder="Collection postcode"
+                  maxLength={10}
+                />
+              </div>
+              {postcodeError}
             </div>
             <div className="booking-date">
               <CalendarDays aria-hidden="true" />

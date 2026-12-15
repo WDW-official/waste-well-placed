@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/validated-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/operations/client";
@@ -12,6 +13,7 @@ export function DriverAccessLink({
   purpose: string;
 }) {
   const router = useRouter();
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const setup = purpose === "password_setup";
@@ -73,10 +75,11 @@ export function DriverAccessLink({
           <>
             <label>
               Choose your password
-              <input
+              <ValidatedInput
                 className="input"
                 type="password"
                 name="password"
+                onChange={(event) => setPassword(event.target.value)}
                 minLength={12}
                 maxLength={120}
                 autoComplete="new-password"
@@ -85,10 +88,15 @@ export function DriverAccessLink({
             </label>
             <label>
               Confirm password
-              <input
+              <ValidatedInput
                 className="input"
                 type="password"
                 name="confirmPassword"
+                validate={(value) =>
+                  value !== password
+                    ? "Enter the same password in both fields."
+                    : undefined
+                }
                 minLength={12}
                 maxLength={120}
                 autoComplete="new-password"

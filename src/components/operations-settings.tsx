@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { AdminSkeleton } from "./admin-skeleton";
 import { useEffect, useState } from "react";
 import { api, moneyInput } from "@/lib/operations/client";
@@ -55,7 +59,7 @@ export function OperationsSettings() {
       <div className="platform-form-grid">
         <label>
           Company minimum age
-          <input
+          <ValidatedInput
             type="number"
             name="minAge"
             className="input"
@@ -67,7 +71,7 @@ export function OperationsSettings() {
         </label>
         <label>
           Maximum valid points
-          <input
+          <ValidatedInput
             type="number"
             name="maxPoints"
             className="input"
@@ -79,7 +83,7 @@ export function OperationsSettings() {
         </label>
         <label>
           Minimum contribution margin (£)
-          <input
+          <ValidatedInput
             className="input"
             name="margin"
             type="number"
@@ -104,7 +108,7 @@ export function OperationsSettings() {
         </label>
         <label>
           Percentage, if applicable
-          <input
+          <ValidatedInput
             className="input"
             name="rate"
             type="number"
@@ -117,7 +121,7 @@ export function OperationsSettings() {
       </div>
       <label>
         Basis for approval
-        <textarea
+        <ValidatedTextarea
           className="input"
           name="note"
           required

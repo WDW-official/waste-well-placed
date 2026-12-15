@@ -6436,21 +6436,6 @@ body:has(.admin-workspace) {
   font-size: 12px;
   font-weight: 400;
 }
-form.driver-validation-attempted .input:invalid {
-  border-color: #b42318;
-  box-shadow: 0 0 0 1px #b42318;
-}
-.driver-validation-attempted .platform-checkbox input:invalid {
-  outline: 2px solid #b42318;
-  outline-offset: 2px;
-}
-.driver-field-error {
-  display: none;
-  margin: 0;
-}
-.driver-validation-attempted .input:invalid + .driver-field-error {
-  display: block;
-}
 .platform-form textarea {
   min-height: 100px;
 }
@@ -7552,4 +7537,18 @@ form.driver-validation-attempted .input:invalid {
   .access-privacy {
     font-size: 10px;
   }
+}
+
+.inline-field-error {
+  display: block;
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: #b42318;
+  overflow-wrap: anywhere;
+}
+.input[aria-invalid="true"] {
+  border-color: #b42318;
+  box-shadow: 0 0 0 1px #b42318;
 }

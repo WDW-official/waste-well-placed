@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/validated-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/operations/client";
@@ -32,7 +33,7 @@ export function ProfileForm({ name, phone }: { name: string; phone: string }) {
     >
       <label>
         Full name
-        <input
+        <ValidatedInput
           className="input"
           name="name"
           defaultValue={name}

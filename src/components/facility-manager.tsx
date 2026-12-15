@@ -1,4 +1,5 @@
 "use client";
+import { RequiredCheck, ValidatedInput } from "@/components/validated-field";
 import { useState } from "react";
 import { api, moneyInput } from "@/lib/operations/client";
 import { OperationsDashboard } from "@/components/operations-dashboard";
@@ -53,16 +54,21 @@ export function FacilityManager() {
           ].map(([name, label]) => (
             <label key={name}>
               {label}
-              <input className="input" name={name} required />
+              <ValidatedInput className="input" name={name} required />
             </label>
           ))}
           <label>
             Recheck date
-            <input type="date" className="input" name="expiresAt" required />
+            <ValidatedInput
+              type="date"
+              className="input"
+              name="expiresAt"
+              required
+            />
           </label>
           <label>
             Forecast disposal charge (£)
-            <input
+            <ValidatedInput
               className="input"
               type="number"
               min="0"
@@ -72,10 +78,13 @@ export function FacilityManager() {
             />
           </label>
         </div>
-        <label className="platform-checkbox">
-          <input type="checkbox" name="checked" required />I checked the
-          facility authorisation and accepted waste types
-        </label>
+        <RequiredCheck
+          labelClass="platform-checkbox"
+          prompt="Confirm the facility checks to continue."
+          name="checked"
+        >
+          I checked the facility authorisation and accepted waste types
+        </RequiredCheck>
         <button className="btn btn-primary" disabled={busy}>
           Save approved facility
         </button>

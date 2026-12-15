@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/validated-field";
 import {
   ArrowRight,
   Eye,
@@ -78,9 +79,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         <div className="access-card-icon">
           <LockKeyhole size={23} aria-hidden="true" />
         </div>
-        <h2 id="auth-title">
-          {mode === "login" ? "Welcome back" : "Welcome"}
-        </h2>
+        <h2 id="auth-title">{mode === "login" ? "Welcome back" : "Welcome"}</h2>
       </div>
       <p className="access-card-description">
         {mode === "login"
@@ -106,8 +105,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <label className="label" htmlFor="name">
             Full name
           </label>
-          <input
+          <ValidatedInput
             id="name"
+            minLength={2}
+            maxLength={100}
+            prompt="Enter your full name."
             autoComplete="name"
             className="input"
             required
@@ -120,7 +122,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         <label className="label" htmlFor="email">
           Email address
         </label>
-        <input
+        <ValidatedInput
           id="email"
           className="input"
           type="email"
@@ -151,8 +153,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           Password
         </label>
         <div className="access-password">
-          <input
+          <ValidatedInput
             id="password"
+            maxLength={mode === "register" ? 120 : undefined}
             className="input"
             type={showPassword ? "text" : "password"}
             minLength={mode === "register" ? 12 : 1}

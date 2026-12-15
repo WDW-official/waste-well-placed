@@ -66,7 +66,7 @@ export async function GET(req: Request) {
           : {}),
         ...(status ? { status } : {}),
       })
-        .sort({ scheduledAt: 1, createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .limit(100)
         .lean();
     if (view === "quotes")
@@ -74,7 +74,7 @@ export async function GET(req: Request) {
         ...(search ? { reference: new RegExp(search, "i") } : {}),
         ...(status ? { status } : {}),
       })
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .limit(100)
         .lean();
     if (view === "drivers")

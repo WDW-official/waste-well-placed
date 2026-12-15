@@ -1,4 +1,9 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+  jsonError,
+} from "@/components/validated-field";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, moneyInput } from "@/lib/operations/client";
 import { resourceFields } from "@/lib/admin-resource-fields";
@@ -255,7 +260,8 @@ function CreateRecordModal({
                       ]}
                     />
                   ) : field.type === "textarea" || field.type === "json" ? (
-                    <textarea
+                    <ValidatedTextarea
+                      validate={field.type === "json" ? jsonError : undefined}
                       disabled={working}
                       aria-label={field.label}
                       className="input"
@@ -269,7 +275,7 @@ function CreateRecordModal({
                       }
                     />
                   ) : (
-                    <input
+                    <ValidatedInput
                       disabled={working}
                       aria-label={field.label}
                       className="input"

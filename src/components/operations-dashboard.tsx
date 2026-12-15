@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { CheckPayment } from "./check-payment";
+import { useEffect, useState, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { api, localDate } from "@/lib/operations/client";
@@ -67,12 +68,14 @@ type Row = {
   active?: boolean;
 };
 function QueueTable({
+  refresh,
   rows,
   quotes,
   canDispatch,
   loading,
   error,
 }: {
+  refresh: () => void;
   rows: Row[];
   quotes: boolean;
   canDispatch: boolean;
@@ -161,6 +164,9 @@ function QueueTable({
                   <th scope="row">
                     <Link href={href}>{reference}</Link>
                     <small>{row.address?.postcode}</small>
+                    {!quotes && row.createdAt && (
+                      <small>Submitted {localDate(row.createdAt)}</small>
+                    )}
                     {!quotes && photos}
                   </th>
                   <td>
@@ -190,6 +196,9 @@ function QueueTable({
                     {quotes
                       ? photos || "—"
                       : (row.paymentStatus?.replaceAll("_", " ") ?? "—")}
+                    {!quotes && row.paymentStatus === "pending" && (
+                      <CheckPayment bookingId={row._id} onChecked={refresh} />
+                    )}
                   </td>
                   <td>{total == null ? "—" : gbp(total)}</td>
                   <td>
@@ -228,31 +237,56 @@ export function OperationsDashboard({
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  async function load(statusFilter = status) {
-    setLoading(true);
-    setError("");
-    try {
-      const data = await api<{
-        rows: Row[];
-        counts: Record<string, number>;
-        canDispatch: boolean;
-      }>(
-        `/api/operations?view=${view}&q=${encodeURIComponent(q)}&status=${encodeURIComponent(statusFilter)}`,
-      );
-      setRows(data.rows);
-      setCounts(data.counts);
-      setCanDispatch(data.canDispatch);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to load");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const isQueue = view === "jobs" || view === "quotes";
+  const filters = useRef({ q: "", status: initialStatus });
+  const sequence = useRef(0);
+  const load = useCallback(
+    async (background = false) => {
+      const request = ++sequence.current;
+      if (!background) {
+        setLoading(true);
+        setError("");
+      }
+      try {
+        const params = new URLSearchParams({ view, ...filters.current });
+        const data = await api<{
+          rows: Row[];
+          counts: Record<string, number>;
+          canDispatch: boolean;
+        }>(`/api/operations?${params}`);
+        if (request !== sequence.current) return;
+        setRows(data.rows);
+        setCounts(data.counts);
+        setCanDispatch(data.canDispatch);
+        setError("");
+      } catch (failure) {
+        if (request === sequence.current)
+          setError(
+            failure instanceof Error ? failure.message : "Unable to load",
+          );
+      } finally {
+        if (request === sequence.current) setLoading(false);
+      }
+    },
+    [view],
+  );
   useEffect(() => {
     setStatus(initialStatus);
-    void load(initialStatus); /* Other filters are submitted explicitly. */ // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, initialStatus]);
-  const isQueue = view === "jobs" || view === "quotes";
+    filters.current.status = initialStatus;
+    void load();
+  }, [load, initialStatus]);
+  useEffect(() => {
+    if (!isQueue || loading) return;
+    const refresh = () => {
+      if (!document.hidden) void load(true);
+    };
+    const timer = setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [isQueue, load, loading]);
   return (
     <div className="platform-stack">
       {showSummary && (loading || !!Object.keys(counts).length) && (
@@ -287,6 +321,8 @@ export function OperationsDashboard({
         }
         onSubmit={(event) => {
           event.preventDefault();
+          filters.current = { q, status };
+          setRows([]);
           void load();
         }}
       >
@@ -321,7 +357,8 @@ export function OperationsDashboard({
       )}
       {isQueue ? (
         <QueueTable
-          rows={error ? [] : rows}
+          refresh={() => void load(true)}
+          rows={rows}
           quotes={view === "quotes"}
           canDispatch={canDispatch}
           loading={loading}

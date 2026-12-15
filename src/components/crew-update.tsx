@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -55,7 +59,7 @@ export function CrewUpdate({ id, status }: { id: string; status: string }) {
       <label className="label" htmlFor="jobnote">
         Collection notes
       </label>
-      <textarea
+      <ValidatedTextarea
         id="jobnote"
         className="input min-h-24"
         value={note}
@@ -67,7 +71,7 @@ export function CrewUpdate({ id, status }: { id: string; status: string }) {
             <label className="label" htmlFor="waste">
               Waste description
             </label>
-            <input
+            <ValidatedInput
               id="waste"
               className="input"
               value={waste}
@@ -78,7 +82,7 @@ export function CrewUpdate({ id, status }: { id: string; status: string }) {
             <label className="label" htmlFor="photo">
               After photo URL (Cloudinary)
             </label>
-            <input
+            <ValidatedInput
               id="photo"
               className="input"
               type="url"
@@ -93,7 +97,7 @@ export function CrewUpdate({ id, status }: { id: string; status: string }) {
             <label className="label" htmlFor="ewc">
               EWC code
             </label>
-            <input
+            <ValidatedInput
               id="ewc"
               className="input"
               value={ewc}
@@ -104,7 +108,7 @@ export function CrewUpdate({ id, status }: { id: string; status: string }) {
             <label className="label" htmlFor="weight">
               Weight (kg)
             </label>
-            <input
+            <ValidatedInput
               id="weight"
               className="input"
               type="number"

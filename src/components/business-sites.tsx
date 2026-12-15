@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedInput } from "@/components/validated-field";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/operations/client";
 export function BusinessSites() {
@@ -50,7 +51,7 @@ export function BusinessSites() {
     >
       <label>
         Billing email
-        <input
+        <ValidatedInput
           className="input"
           type="email"
           value={email}
@@ -69,8 +70,9 @@ export function BusinessSites() {
           ].map(([key, label]) => (
             <label className="block my-3" key={key}>
               {label}
-              <input
+              <ValidatedInput
                 className="input"
+                name={key}
                 disabled={!canEdit}
                 required
                 value={site[key as keyof typeof site]}

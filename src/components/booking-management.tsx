@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { AdminSkeleton } from "./admin-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/operations/client";
@@ -99,7 +103,7 @@ export function BookingManagement({ id }: { id: string }) {
                 <>
                   <label>
                     Find available collection slots
-                    <input
+                    <ValidatedInput
                       className="input"
                       type="date"
                       onChange={async (event) => {
@@ -138,7 +142,7 @@ export function BookingManagement({ id }: { id: string }) {
               )}
               <label>
                 Review notes
-                <textarea
+                <ValidatedTextarea
                   className="input"
                   name="note"
                   required
@@ -188,7 +192,7 @@ export function BookingManagement({ id }: { id: string }) {
             </p>
             <label>
               Refund amount (£)
-              <input
+              <ValidatedInput
                 className="input"
                 name="amount"
                 type="number"
@@ -199,7 +203,12 @@ export function BookingManagement({ id }: { id: string }) {
             </label>
             <label>
               Reason
-              <textarea className="input" name="note" required minLength={5} />
+              <ValidatedTextarea
+                className="input"
+                name="note"
+                required
+                minLength={5}
+              />
             </label>
             <button className="btn btn-outline" disabled={busy}>
               Queue approved refund
@@ -253,7 +262,7 @@ export function BookingManagement({ id }: { id: string }) {
             >
               <label>
                 Stripe refund reference
-                <input
+                <ValidatedInput
                   className="input"
                   name="providerRef"
                   required

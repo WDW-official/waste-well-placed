@@ -94,7 +94,7 @@ This is an **application starter with substantial workflows**, not an audited, r
 
 ## Demo user journey
 
-Seed an example London postcode zone and slots, register a customer, navigate to `Book a collection`, select a load size or item, enter a matching postcode, choose an available slot, sign in **before** slot reservation if necessary, and check out with Stripe test credentials. A paid booking transitions to `confirmed` only after Stripe sends a successful signed webhook. Admin account creation is manual from seed; do not expose admin registration publicly.
+Seed an example London postcode zone and slots, register a customer, navigate to `Book a collection`, select a load size or item, enter a matching postcode, choose an available slot, sign in **before** slot reservation if necessary, and check out with Stripe test credentials. A booking is confirmed after a signed Stripe webhook or a server-side Checkout lookup verifies payment. The confirmation page checks pending payments once. Staff can retry with **Check Stripe** in Overview, Jobs or the job details. The lookup needs Stripe read access for Checkout Sessions, Payment Intents and Charges. Keep the webhook enabled for customers who leave checkout without returning and for refunds and disputes. Admin account creation is manual from seed; do not expose admin registration publicly.
 
 ## Routes and limitations worth knowing
 

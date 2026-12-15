@@ -1,4 +1,9 @@
 "use client";
+import {
+  RequiredCheck,
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { AddressLookup } from "@/components/address-lookup";
 
 import { useEffect, useRef, useState } from "react";
@@ -255,9 +260,10 @@ export default function PhotoQuote() {
               <label className="request-label" htmlFor="quote-load">
                 What’s in the load?
               </label>
-              <textarea
+              <ValidatedTextarea
                 className="input request-load"
                 id="quote-load"
+                prompt="Describe the waste you need collected in at least 10 characters."
                 required
                 minLength={10}
                 maxLength={3000}
@@ -444,7 +450,7 @@ export default function PhotoQuote() {
                     <label className="request-label" htmlFor="quote-street">
                       Collection address
                     </label>
-                    <input
+                    <ValidatedInput
                       className="input"
                       id="quote-street"
                       autoComplete="street-address"
@@ -459,7 +465,7 @@ export default function PhotoQuote() {
                     <label className="request-label" htmlFor="quote-city">
                       Town / city / area
                     </label>
-                    <input
+                    <ValidatedInput
                       className="input"
                       id="quote-city"
                       autoComplete="address-level2"
@@ -473,7 +479,7 @@ export default function PhotoQuote() {
                     <label className="request-label" htmlFor="quote-floor">
                       Which floor?
                     </label>
-                    <input
+                    <ValidatedInput
                       className="input"
                       id="quote-floor"
                       maxLength={80}
@@ -486,7 +492,7 @@ export default function PhotoQuote() {
                     <label className="request-label" htmlFor="quote-parking">
                       Parking or access notes
                     </label>
-                    <textarea
+                    <ValidatedTextarea
                       className="input"
                       id="quote-parking"
                       maxLength={500}
@@ -509,7 +515,7 @@ export default function PhotoQuote() {
                   <label className="request-label" htmlFor="quote-email">
                     Email
                   </label>
-                  <input
+                  <ValidatedInput
                     className="input"
                     id="quote-email"
                     type="email"
@@ -538,13 +544,12 @@ export default function PhotoQuote() {
                 We’ll only call if we need to check something about your quote.
               </p>
             </section>
-            <label className="request-consent">
-              <input
-                type="checkbox"
-                required
-                checked={form.consent}
-                onChange={(e) => update("consent", e.target.checked)}
-              />
+            <RequiredCheck
+              labelClass="request-consent"
+              prompt="Tick this box to agree to contact about your quote."
+              checked={form.consent}
+              onChange={(e) => update("consent", e.target.checked)}
+            >
               <span>
                 I agree to be contacted about this quote and have read the{" "}
                 <Link href="/privacy" target="_blank">
@@ -552,7 +557,7 @@ export default function PhotoQuote() {
                 </Link>
                 .
               </span>
-            </label>
+            </RequiredCheck>
             {error && (
               <p className="field-error request-error" role="alert">
                 {error}

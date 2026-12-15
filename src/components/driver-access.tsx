@@ -1,4 +1,9 @@
 "use client";
+import {
+  RequiredChoice,
+  ValidatedInput,
+  ValidatedSelect,
+} from "@/components/validated-field";
 import { Eye, EyeOff, Truck, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
@@ -13,17 +18,13 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [licence, setLicence] = useState("");
   const [ownsVan, setOwnsVan] = useState("");
-  const [validationAttempted, setValidationAttempted] = useState(false);
   return (
     <div className={register ? "platform-stack" : "access-driver-stack"}>
       <form
         className={
           register
-            ? `platform-card platform-form max-w-lg driver-start-card${validationAttempted ? " driver-validation-attempted" : ""}`
+            ? "platform-card platform-form max-w-lg driver-start-card"
             : "access-card access-form access-driver-form"
-        }
-        onInvalidCapture={
-          register ? () => setValidationAttempted(true) : undefined
         }
         onSubmit={async (event) => {
           event.preventDefault();
@@ -72,7 +73,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
               No password is needed to apply. If approved, we’ll email you a
               secure link to set one.
             </p>
-            <fieldset>
+            <RequiredChoice prompt="Choose yes or no to continue.">
               <legend className="font-bold mb-3">
                 Do you have a full UK driving licence?
               </legend>
@@ -91,7 +92,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                   </label>
                 ))}
               </div>
-            </fieldset>
+            </RequiredChoice>
             {licence === "no" && (
               <p className="field-error" role="status">
                 You’re not eligible to apply without a full UK driving licence.
@@ -105,9 +106,10 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
               <>
                 <label>
                   Full legal name
-                  <input
+                  <ValidatedInput
                     className="input"
                     name="name"
+                    minLength={2}
                     required
                     maxLength={100}
                     autoComplete="name"
@@ -115,7 +117,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                 </label>
                 <label>
                   UK phone
-                  <input
+                  <ValidatedInput
                     className="input"
                     name="phone"
                     type="tel"
@@ -127,9 +129,10 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                 </label>
                 <label>
                   Where are you based?
-                  <input
+                  <ValidatedInput
                     className="input"
                     name="basedIn"
+                    prompt="Enter the town or city where you are based."
                     required
                     minLength={2}
                     maxLength={100}
@@ -139,7 +142,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                 </label>
                 <label>
                   Residential postcode
-                  <input
+                  <ValidatedInput
                     className="input"
                     name="postcode"
                     required
@@ -147,7 +150,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                     autoComplete="postal-code"
                   />
                 </label>
-                <fieldset>
+                <RequiredChoice prompt="Choose yes or no to continue.">
                   <legend className="font-bold mb-3">Do you own a van?</legend>
                   <div className="flex flex-wrap gap-5">
                     {["yes", "no"].map((answer) => (
@@ -164,27 +167,31 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                       </label>
                     ))}
                   </div>
-                </fieldset>
+                </RequiredChoice>
                 {ownsVan === "yes" && (
                   <>
                     <label>
                       What van do you own?
-                      <input
+                      <ValidatedInput
                         className="input"
                         name="vehicleMakeModel"
+                        prompt="Enter your van’s make and model."
                         required
                         minLength={2}
                         pattern=".*\S.*"
                         maxLength={100}
                         placeholder="Make and model, e.g. Ford Transit"
                       />
-                      <span className="field-error driver-field-error">
-                        Enter your van’s make and model.
-                      </span>
                     </label>
                     <label>
                       What size is your van?
-                      <select className="input" name="vanSize" defaultValue="" required>
+                      <ValidatedSelect
+                        prompt="Choose your van size."
+                        className="input"
+                        name="vanSize"
+                        defaultValue=""
+                        required
+                      >
                         <option value="" disabled>
                           Choose van size
                         </option>
@@ -197,10 +204,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
                         ].map((size) => (
                           <option key={size}>{size}</option>
                         ))}
-                      </select>
-                      <span className="field-error driver-field-error">
-                        Choose your van size.
-                      </span>
+                      </ValidatedSelect>
                     </label>
                   </>
                 )}
@@ -214,7 +218,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
             )}
             <label>
               Email address
-              <input
+              <ValidatedInput
                 className="input"
                 name="email"
                 type="email"
@@ -227,7 +231,7 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
               <label>
                 Password
                 <div className="access-password">
-                  <input
+                  <ValidatedInput
                     className="input"
                     name="password"
                     type={showPassword ? "text" : "password"}

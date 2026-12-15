@@ -1,4 +1,8 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, localDate } from "@/lib/operations/client";
@@ -399,7 +403,7 @@ function DriverJob({
                 <div className="platform-form-grid">
                   <label>
                     Receipt number
-                    <input
+                    <ValidatedInput
                       className="input"
                       name="receiptNumber"
                       defaultValue={job.evidence?.receiptNumber}
@@ -407,7 +411,7 @@ function DriverJob({
                   </label>
                   <label>
                     Waste description
-                    <input
+                    <ValidatedInput
                       className="input"
                       name="wasteDescription"
                       defaultValue={job.evidence?.wasteDescription}
@@ -415,7 +419,7 @@ function DriverJob({
                   </label>
                   <label>
                     EWC code
-                    <input
+                    <ValidatedInput
                       className="input"
                       name="ewcCode"
                       defaultValue={job.evidence?.ewcCode}
@@ -423,7 +427,7 @@ function DriverJob({
                   </label>
                   <label>
                     Actual weight (kg)
-                    <input
+                    <ValidatedInput
                       className="input"
                       type="number"
                       min="0"
@@ -434,7 +438,7 @@ function DriverJob({
                   </label>
                   <label>
                     Facility delivery time (your device local time)
-                    <input
+                    <ValidatedInput
                       className="input"
                       type="datetime-local"
                       name="deliveredAt"
@@ -487,7 +491,7 @@ function DriverJob({
                 { value: "other", label: "Other issue" },
               ]}
             />
-            <textarea
+            <ValidatedTextarea
               className="input"
               aria-label="Describe the issue"
               required

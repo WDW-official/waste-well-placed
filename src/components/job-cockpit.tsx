@@ -1,4 +1,9 @@
 "use client";
+import {
+  ValidatedInput,
+  ValidatedTextarea,
+} from "@/components/validated-field";
+import { CheckPayment } from "./check-payment";
 import { AdminSkeleton } from "./admin-skeleton";
 import { BookingManagement } from "./booking-management";
 import { useEffect, useState } from "react";
@@ -183,7 +188,9 @@ export function JobCockpit({
   }, [id]);
   if (!data)
     return error ? (
-      <p role="alert" className="field-error">{error}</p>
+      <p role="alert" className="field-error">
+        {error}
+      </p>
     ) : (
       <AdminSkeleton variant="details" label="Loading collection" />
     );
@@ -216,6 +223,9 @@ export function JobCockpit({
         <p>
           Payment: {job.paymentStatus} · {gbp(job.price?.totalMinor ?? 0)}
         </p>
+        {job.paymentStatus === "pending" && (
+          <CheckPayment bookingId={id} onChecked={load} />
+        )}
       </div>
       <div className="platform-tabs" role="tablist" aria-label="Job sections">
         {[
@@ -310,7 +320,7 @@ export function JobCockpit({
                       <label>
                         Customer approval / original-scope confirmation
                         reference
-                        <input
+                        <ValidatedInput
                           className="input"
                           name="approval"
                           minLength={3}
@@ -320,7 +330,7 @@ export function JobCockpit({
                     )}
                     <label>
                       Resolution
-                      <textarea
+                      <ValidatedTextarea
                         className="input"
                         name="note"
                         required
@@ -390,8 +400,8 @@ export function JobCockpit({
             </p>
             {data.permissions.dispatch && !canOffer && (
               <p>
-                Offers are available for paid, scheduled collections awaiting
-                a driver.
+                Offers are available for paid, scheduled collections awaiting a
+                driver.
               </p>
             )}
             {canPlan && (
@@ -413,7 +423,7 @@ export function JobCockpit({
                 <div className="platform-form-grid">
                   <label>
                     Expected weight (kg)
-                    <input
+                    <ValidatedInput
                       className="input"
                       type="number"
                       min="1"
@@ -424,7 +434,7 @@ export function JobCockpit({
                   </label>
                   <label>
                     Expected volume (m³)
-                    <input
+                    <ValidatedInput
                       className="input"
                       type="number"
                       step="0.1"
@@ -454,7 +464,7 @@ export function JobCockpit({
                   </label>
                   <label>
                     Planning notes
-                    <input
+                    <ValidatedInput
                       className="input"
                       name="note"
                       minLength={3}
@@ -470,8 +480,12 @@ export function JobCockpit({
                 title="Send driver offer"
                 done={load}
                 disabled={
-                  !data.candidates.some((driver) => driver.userId === driverId) ||
-                  !data.facilities.some((facility) => facility._id === facilityId)
+                  !data.candidates.some(
+                    (driver) => driver.userId === driverId,
+                  ) ||
+                  !data.facilities.some(
+                    (facility) => facility._id === facilityId,
+                  )
                 }
                 submit={(form) =>
                   post({
@@ -536,7 +550,7 @@ export function JobCockpit({
                   ].map(([name, label]) => (
                     <label key={name}>
                       {label}
-                      <input
+                      <ValidatedInput
                         className="input"
                         name={name}
                         type="number"
@@ -548,7 +562,7 @@ export function JobCockpit({
                   ))}
                   <label>
                     Offer expiry (minutes)
-                    <input
+                    <ValidatedInput
                       className="input"
                       name="minutes"
                       type="number"
@@ -580,7 +594,7 @@ export function JobCockpit({
                       })
                     }
                   >
-                    <input
+                    <ValidatedInput
                       className="input"
                       name="note"
                       aria-label="Reason for reassignment"
@@ -657,7 +671,7 @@ export function JobCockpit({
                       </label>
                       <label>
                         Reason / corrections
-                        <textarea
+                        <ValidatedTextarea
                           className="input"
                           name="note"
                           minLength={5}
@@ -797,7 +811,7 @@ export function JobCockpit({
                     </label>
                     <label>
                       Adjustment amount (£), if applicable
-                      <input
+                      <ValidatedInput
                         className="input"
                         name="amount"
                         type="number"
@@ -806,11 +820,11 @@ export function JobCockpit({
                     </label>
                     <label>
                       Completed transfer reference
-                      <input className="input" name="reference" />
+                      <ValidatedInput className="input" name="reference" />
                     </label>
                     <label>
                       Scheduled payment date
-                      <input
+                      <ValidatedInput
                         className="input"
                         name="date"
                         type="datetime-local"
@@ -818,7 +832,7 @@ export function JobCockpit({
                     </label>
                     <label>
                       Reason / agreement
-                      <textarea
+                      <ValidatedTextarea
                         className="input"
                         name="note"
                         minLength={5}

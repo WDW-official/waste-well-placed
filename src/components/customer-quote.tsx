@@ -1,4 +1,6 @@
 "use client";
+import { londonDate } from "@/lib/collection-slots";
+import { ValidatedInput } from "@/components/validated-field";
 import { AddressLookup } from "./address-lookup";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -207,9 +209,11 @@ export function CustomerQuote({ id, token }: { id: string; token: string }) {
                       ].map(([key, label]) => (
                         <label key={key}>
                           {label}
-                          <input
+                          <ValidatedInput
                             className="input"
                             id={`quote-customer-${key}`}
+                            minLength={key === "line1" ? 4 : 2}
+                            maxLength={key === "line1" ? 500 : 100}
                             required
                             value={address[key as keyof typeof address]}
                             onChange={(event) => {
@@ -225,9 +229,10 @@ export function CustomerQuote({ id, token }: { id: string; token: string }) {
                       ))}
                       <label>
                         Preferred date
-                        <input
+                        <ValidatedInput
                           className="input"
                           type="date"
+                          min={londonDate()}
                           required
                           value={date}
                           onChange={(event) => {
