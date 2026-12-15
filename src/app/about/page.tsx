@@ -12,7 +12,7 @@ export default function Page() {
       />
       <article className="article section px-6">
         <p>
-          Waste Well Placed is building a convenient UK waste collection
+          Waste Well Placed  is building a convenient UK waste collection
           experience for homes and businesses. Customers can describe their
           waste, check availability, book a collection and stay informed
           throughout the process.
