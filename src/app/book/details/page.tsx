@@ -9,6 +9,7 @@ import {
   ValidatedTextarea,
 } from "@/components/validated-field";
 import { AddressLookup } from "@/components/address-lookup";
+import { parseUKPhone } from "@/lib/uk-phone";
 import { PhoneInput } from "@/components/phone-input";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -283,7 +284,7 @@ export default function Details() {
   const contactValid =
     c.name.trim().length >= 2 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email) &&
-    c.phone.replace(/\D/g, "").length >= 8;
+    Boolean(parseUKPhone(c.phone));
   const addressValid =
     (draft?.address?.line1.trim().length || 0) >= 4 &&
     (draft?.address?.city.trim().length || 0) >= 2 &&
@@ -415,7 +416,7 @@ export default function Details() {
                           </div>
                           <div className="md:col-span-2">
                             <label className="label" htmlFor="quote-phone">
-                              Mobile, in case we have a question
+                              UK phone number
                             </label>
                             <PhoneInput
                               id="quote-phone"

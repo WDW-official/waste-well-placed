@@ -1159,13 +1159,14 @@ describe("Admin submissions and payment refresh", () => {
   it("allows the owner to update pending contact details only while reserved", async () => {
     await pending();
     const update = (extra = {}) => updatePending(
-      request({ name:"Saved Contact", phone:"07700900123", notes:"Use side gate", ...extra }),
+      request({ name:"Saved Contact", phone:"07123456789", notes:"Use side gate", ...extra }),
       {params:Promise.resolve({id:bookingId})}
     );
     expect((await update()).status).toBe(409);
     actor.id = String((await Booking.findById(bookingId))!.userId);
     actor.role = "customer";
     expect((await update({price:{totalMinor:1}})).status).toBe(422);
+    expect((await update({phone:"+12133734253"})).status).toBe(422);
     expect((await update()).status).toBe(200);
     expect(await Booking.findById(bookingId)).toMatchObject({
       contact:{name:"Saved Contact"},address:{notes:"Use side gate"},price:{totalMinor:12000}

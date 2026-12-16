@@ -1,4 +1,6 @@
 "use client";
+import { parseUKPhone } from "@/lib/uk-phone";
+import { PhoneInput } from "./phone-input";
 import { useCustomerAccess } from "@/components/customer-access";
 import { openCheckout } from "@/lib/booking-client";
 import { londonDate } from "@/lib/collection-slots";
@@ -30,6 +32,7 @@ export function CustomerQuote({ id, token }: { id: string; token: string }) {
   const access = useCustomerAccess();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [address, setAddress] = useState({ line1: "", city: "", postcode: "" });
+  const [phone, setPhone] = useState("");
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<{ id: string; start: string }[]>([]);
   const [slotId, setSlotId] = useState("");
@@ -40,6 +43,7 @@ export function CustomerQuote({ id, token }: { id: string; token: string }) {
     try {
       const data = await api<{ quote: Quote }>(url);
       setQuote(data.quote);
+      setPhone(data.quote.customer?.phone ?? "");
       setAddress({
         line1: data.quote.address?.line1 ?? "",
         city: data.quote.address?.city ?? "",
@@ -145,13 +149,19 @@ export function CustomerQuote({ id, token }: { id: string; token: string }) {
                     void run(async () => {
                       if (!slotId)
                         throw Error("Choose an available slot first");
-                      if (!(await access.ensure(quote.customer))) return;
+                      if (
+                        !(await access.ensure(
+                          quote.customer && { ...quote.customer, phone },
+                        ))
+                      )
+                        return;
                       const hold = await api<{ holdId: string }>(
                         "/api/slot-holds",
                         { slotId, email: quote.customer?.email },
                       );
                       const booked = await api<{ bookingId: string }>(url, {
                         action: "accept",
+                        phone,
                         version: quote.version,
                         address: { ...address, notes: "" },
                         slotId,
@@ -161,6 +171,17 @@ export function CustomerQuote({ id, token }: { id: string; token: string }) {
                     });
                   }}
                 >
+                  {!parseUKPhone(quote.customer?.phone ?? "") && (
+                    <div>
+                      <label htmlFor="collection-phone">UK phone number</label>
+                      <PhoneInput
+                        id="collection-phone"
+                        value={phone}
+                        onValueChange={setPhone}
+                        required
+                      />
+                    </div>
+                  )}
                   <AddressLookup
                     value={address.postcode}
                     manualInputId="quote-customer-line1"

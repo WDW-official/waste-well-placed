@@ -1,3 +1,4 @@
+import { blankOrUKPhone } from "@/lib/uk-phone";
 import { bookingSchema } from "@/lib/validation";
 import { getSession } from "@/lib/auth";
 import { findZone } from "@/lib/coverage";
@@ -30,6 +31,15 @@ export async function POST(req: Request) {
     const user = await getSession();
     if (!user) return fail("Log in or register before checkout", 401);
     const data = bookingSchema.parse(await req.json());
+    if (
+      !data.contact &&
+      user.phone &&
+      !blankOrUKPhone.safeParse(user.phone).success
+    )
+      return fail(
+        "Update your profile with a valid UK phone number before booking.",
+        422,
+      );
     if (
       data.contact &&
       data.contact.email.toLowerCase() !== user.email.toLowerCase()

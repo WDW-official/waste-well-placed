@@ -1,3 +1,4 @@
+import { ukPhone } from "@/lib/uk-phone";
 import { z } from "zod";
 import { getSession, isStaff } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
@@ -57,7 +58,7 @@ export async function PATCH(
     const data = z
       .object({
         name: z.string().trim().min(2).max(100),
-        phone: z.string().trim().min(8).max(30),
+        phone: ukPhone,
         notes: z.string().trim().max(500),
       })
       .strict()

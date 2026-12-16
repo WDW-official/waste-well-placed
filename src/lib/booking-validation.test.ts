@@ -28,7 +28,7 @@ describe("Booking collection details", () => {
       },
     ];
     const parsed = bookingSchema.parse({ ...booking, contact, photos });
-    expect(parsed.contact).toEqual(contact);
+    expect(parsed.contact).toEqual({ ...contact, phone: "+447123456789" });
     expect(parsed.photos).toEqual(photos);
   });
   it("continues accepting existing bookings without optional contact metadata", () => {

@@ -1,4 +1,5 @@
 "use client";
+import { parseUKPhone, ukPhonePrompt } from "@/lib/uk-phone";
 import { ArrowLeft } from "lucide-react";
 import { driverFieldError } from "@/lib/operations/driver-field-error";
 import {
@@ -273,7 +274,13 @@ export function DriverApplicationForm({
   const editable =
     application && ["draft", "more_information"].includes(application.status);
   useEffect(() => {
-    if (!editable || busy || error) return;
+    if (
+      !editable ||
+      busy ||
+      error ||
+      (values.phone && !parseUKPhone(values.phone))
+    )
+      return;
     if (!lastSave.current) {
       lastSave.current = serialized;
       return;
@@ -286,6 +293,10 @@ export function DriverApplicationForm({
   }, [serialized, editable, busy, error]);
   async function save(action: "draft" | "submit" | "renew") {
     if (saving.current) return;
+    if (action !== "renew" && values.phone && !parseUKPhone(values.phone)) {
+      setError(ukPhonePrompt);
+      return;
+    }
     saving.current = true;
     setBusy(true);
     setError("");

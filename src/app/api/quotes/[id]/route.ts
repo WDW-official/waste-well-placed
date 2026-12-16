@@ -1,3 +1,4 @@
+import { ukPhone } from "@/lib/uk-phone";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
@@ -51,6 +52,7 @@ export async function POST(
         z.object({ action: z.literal("decline"), version: z.number().int() }),
         z.object({
           action: z.literal("accept"),
+          phone: ukPhone.optional(),
           version: z.number().int(),
           address: addressSchema,
           slotId: objectId,
@@ -104,6 +106,9 @@ export async function POST(
         quote.vatMinor !== undefined,
       "Quotation has no approved price",
     );
+    const phone = ukPhone.safeParse(data.phone ?? quote.customer?.phone);
+    if (!phone.success)
+      return fail("Enter a valid UK phone number to accept this quote.", 422);
     const db = await connectDB();
     const booking = await db.connection.transaction(async (session) => {
       const slot = await Slot.findOne({
@@ -132,7 +137,11 @@ export async function POST(
           validUntil: { $gt: new Date() },
         },
         {
-          $set: { status: "accepted", ownerId: user.id },
+          $set: {
+            status: "accepted",
+            ownerId: user.id,
+            "customer.phone": phone.data,
+          },
           $inc: { version: 1 },
           $push: {
             events: { action: "accepted", actorId: user.id, at: new Date() },
@@ -162,7 +171,11 @@ export async function POST(
               qty: line.qty,
               unitMinor: line.unitMinor,
             })),
-            contact: quote.customer,
+            contact: {
+              name: quote.customer?.name,
+              email: quote.customer?.email,
+              phone: phone.data,
+            },
             address: data.address,
             photos: quote.photos,
             slotId: slot._id,

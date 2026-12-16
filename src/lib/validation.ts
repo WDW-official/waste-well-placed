@@ -1,3 +1,4 @@
+import { ukPhone, blankOrUKPhone } from "@/lib/uk-phone";
 import { photoReference } from "@/lib/asset-reference";
 import { z } from "zod";
 export const postcode = z
@@ -37,7 +38,7 @@ export const quoteRequestSchema = z.object({
   kind: z.literal("photo"),
   name: z.string().trim().max(100).default(""),
   email: z.string().trim().email().max(254),
-  phone: z.string().trim().min(8).max(30),
+  phone: ukPhone,
   type: z.enum(["home", "business"]),
   address: optionalQuoteAddress.default({}),
   notes: z.string().trim().min(10).max(3000),
@@ -83,7 +84,7 @@ export const bookingSchema = estimateSchema.and(
       .object({
         name: z.string().trim().min(2).max(100),
         email: z.string().email().max(254),
-        phone: z.string().min(8).max(30),
+        phone: ukPhone,
         business: z.boolean(),
         whatsapp: z.boolean(),
       })
@@ -102,13 +103,13 @@ export const registerSchema = z.object({
     .string()
     .email()
     .transform((x) => x.toLowerCase()),
-  phone: z.string().max(30).optional(),
+  phone: blankOrUKPhone.optional(),
   password: z.string().min(12).max(120),
 });
 export const enquirySchema = z.object({
   name: z.string().min(2).max(100),
   email: z.string().email(),
-  phone: z.string().max(30).optional(),
+  phone: blankOrUKPhone.optional(),
   company: z.string().max(160).optional(),
   type: z.enum(["business", "contact", "coverage"]),
   message: z.string().min(10).max(4000),

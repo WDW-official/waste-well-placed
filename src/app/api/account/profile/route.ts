@@ -1,3 +1,4 @@
+import { blankOrUKPhone } from "@/lib/uk-phone";
 import { z } from "zod";
 import { User } from "@/lib/models";
 import { getSession } from "@/lib/auth";
@@ -12,7 +13,7 @@ export async function PATCH(req: Request) {
     const data = z
       .object({
         name: z.string().trim().min(2).max(100),
-        phone: z.string().trim().max(30),
+        phone: blankOrUKPhone,
       })
       .strict()
       .parse(await req.json());

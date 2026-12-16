@@ -1,3 +1,4 @@
+import { blankOrUKPhone } from "@/lib/uk-phone";
 import { z } from "zod";
 import { CompanyProfile } from "@/lib/workflow-models";
 import { connectDB } from "@/lib/db";
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
         vatNumber: z.string().trim().max(100),
         carrierNumber: z.string().trim().max(100),
         email: z.union([z.string().trim().email(), z.literal("")]),
-        phone: z.string().max(30),
+        phone: blankOrUKPhone,
         vatRegistered: z.boolean(),
         vatRate: z.number().min(0).max(1),
         pricesIncludeVat: z.boolean(),

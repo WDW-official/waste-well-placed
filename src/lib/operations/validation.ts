@@ -1,3 +1,4 @@
+import { ukPhone } from "@/lib/uk-phone";
 import { z } from "zod";
 import { postcode } from "@/lib/validation";
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i);
@@ -7,7 +8,7 @@ export const driverRegistrationSchema = z
   .object({
     name: z.string().trim().min(2).max(100),
     email: z.string().trim().email().max(254).toLowerCase(),
-    phone: z.string().trim().min(8).max(30),
+    phone: ukPhone,
     basedIn: z.string().trim().min(2).max(100),
     postcode,
     hasFullUkLicence: z.literal(true, {
@@ -48,7 +49,7 @@ export const applicationSchema = z
   .object({
     legalName: z.string().trim().min(2).max(100),
     dateOfBirth: date,
-    phone: z.string().min(8).max(30),
+    phone: ukPhone,
     postcode,
     basedIn: z.string().trim().min(2).max(100),
     hasFullUkLicence: z.literal(true),

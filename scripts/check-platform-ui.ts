@@ -103,7 +103,7 @@ async function main() {
         legalName: "UI test applicant",
         dateOfBirth: "1990-01-01",
         basedIn: "London",
-        phone: "07700900123",
+        phone: "07123456789",
         hasFullUkLicence: true,
         ownsVan: false,
         licenceCategories: ["B"],
@@ -128,7 +128,7 @@ async function main() {
     const booking = await Booking.create({
       userId: customer._id,
       reference: "UI-TEST-JOB",
-      contact: { name: customer.name, email: customer.email, phone: "07700 900000" },
+      contact: { name: customer.name, email: customer.email, phone: "07123 456789" },
       address: { postcode: "SW1A 1AA", line1: "Test address", city: "London" },
       status: "confirmed",
       paymentStatus: "paid",
@@ -142,7 +142,7 @@ async function main() {
       status: "pending_payment",
       paymentStatus: "pending",
       kind:"load", loadKey:"small",stairs:true,
-      contact:{name:"Saved Customer",email:customer.email,phone:"07700 900123"},
+      contact:{name:"Saved Customer",email:customer.email,phone:"07123 456789"},
       address:{line1:"10 Saved Road",city:"London",postcode:"SW1A 1AA",notes:"Side gate"},
       items:[{key:"small",title:"Small load",qty:1,unitMinor:11500}],
       price: {totalMinor: 13500,surchargeMinor:2000,surcharges:{stairs:2000}},
@@ -423,7 +423,7 @@ async function main() {
                 contact: {
                   name: "Test Customer",
                   email: "customer@example.test",
-                  phone: "+447700900123",
+                  phone: "+447123456789",
                   business: false,
                   whatsapp: false,
                 },
@@ -789,11 +789,20 @@ async function main() {
           await email.fill("customer@example.test");
           await page.getByText(/Enter an email address, for example/).waitFor({ state: "hidden" });
           const phone = page.locator("#quote-phone");
+          const prefix = page.locator("#quote-phone-prefix");
+          await prefix.waitFor();
+          if (!/🇬🇧.*\+44/s.test(await prefix.innerText()) || (await phone.boundingBox())!.width < 130)
+            throw Error("UK flag, prefix or phone input missing or clipped");
           await phone.fill("123");
           await phone.blur();
-          await page.getByText(/Enter a complete phone number/).waitFor();
-          await phone.fill("07700 900123");
-          await page.getByText(/Enter a complete phone number/).waitFor({ state: "hidden" });
+          await page.getByText(/Enter a valid UK phone number/).waitFor();
+          if (await page.getByRole("combobox",{name:"Phone country code"}).count()) throw Error("International phone picker still present");
+          await phone.fill("+1 213 373 4253");
+          await phone.blur();
+          await page.getByText(/Enter a valid UK phone number/).waitFor();
+          if (await phone.evaluate((input:HTMLInputElement)=>input.validity.valid)) throw Error("Foreign phone number accepted");
+          await phone.fill("07123 456789");
+          await page.getByText(/Enter a valid UK phone number/).waitFor({ state: "hidden" });
           if (scenario.path === "/book/details") {
             const next = page.getByRole("button", { name: "Next", exact: true });
             await next.click();
@@ -1140,7 +1149,7 @@ async function main() {
               await route.fulfill({ status: 422, json: { error: "Incorrect test code." } });
             } else {
               verified = data.register && data.name === "New Customer" &&
-                data.email === "new@example.test" && data.phone === "+447700900123";
+                data.email === "new@example.test" && data.phone === "+447123456789";
               await route.fulfill({ json: { user: { email: data.email } } });
             }
           });
@@ -1623,7 +1632,7 @@ async function main() {
           await page.getByRole("heading",{name:"Review & pay"}).waitFor();
           if (await page.getByLabel("Full name").inputValue() !== "Saved Customer" ||
               !(await page.getByLabel("Collection address").inputValue()).includes("10 Saved Road") ||
-              await page.getByLabel("Phone number").inputValue() !== "07700 900123")
+              await page.getByLabel("Phone number").inputValue() !== "07123 456789")
             throw Error("Pending details not filled");
           await page.getByRole("checkbox").check();
           await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));

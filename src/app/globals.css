@@ -5277,37 +5277,30 @@ body:has(#main-content form):not(:has(#main-content .home-hero)) > .footer {
   }
 }
 
-/* Shared country calling-code picker. */
+/* UK phone fields */
 .phone-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
   min-width: 0;
 }
-.phone-input-group {
+.phone-prefix {
   display: flex;
-  align-items: stretch;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid #d4e4db;
+  border-radius: 12px;
+  background: #f2f8f4;
+  color: #144b3c;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
-.phone-input-group > .phone-country-select {
-  flex: 0 0 96px;
-  width: 96px;
-  padding-inline: 8px;
-  gap: 4px;
-  font-size: 16px;
-}
-.phone-country-select .custom-select-chevron {
-  width: 14px;
-  height: 14px;
-}
-.phone-input-group > .phone-national-input {
-  flex: 1;
-  min-width: 0;
-  width: 0;
-  font-size: 16px;
-}
-.phone-country-status {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
+.phone-prefix > [aria-hidden] { font-size: 20px; }
+.phone-field > .input { min-width: 0; width: 100%; font-size: 16px; }
+.phone-field > .field-error { grid-column: 1 / -1; }
 
 .home-service-card > .service-card-cta {
   justify-content: center;

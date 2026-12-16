@@ -1,3 +1,4 @@
+import { blankOrUKPhone } from "@/lib/uk-phone";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -25,7 +26,7 @@ const input = z.discriminatedUnion("action", [
     challenge: z.string().regex(/^[a-f0-9]{64}$/),
     code: z.string().regex(/^\d{6}$/, "Enter all six digits."),
     name: z.string().trim().max(100).optional(),
-    phone: z.string().trim().max(30).optional(),
+    phone: blankOrUKPhone.optional(),
     remember: z.boolean().default(false),
     register: z.boolean().default(false),
   }),
@@ -130,10 +131,7 @@ export async function POST(req: Request) {
         409,
       );
       requireCondition(
-        data.name &&
-          data.name.length >= 2 &&
-          data.phone &&
-          data.phone.replace(/\D/g, "").length >= 8,
+        data.name && data.name.length >= 2 && data.phone,
         "Enter your full name and phone number to create your account.",
       );
       const [user] = await User.create(

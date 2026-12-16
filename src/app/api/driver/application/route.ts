@@ -1,3 +1,4 @@
+import { blankOrUKPhone } from "@/lib/uk-phone";
 import { personalDocuments } from "@/lib/operations/driver-review";
 import { expireOffers } from "@/lib/operations/dispatch";
 import { z } from "zod";
@@ -49,8 +50,11 @@ export async function POST(req: Request) {
           !["licenceLastEight", "dvlaCheckCode"].includes(key),
       ),
     );
+    if (body.action === "draft" && draft.phone !== undefined)
+      draft.phone = z.object({ phone: blankOrUKPhone }).parse(draft).phone;
     const data =
       body.action === "submit" ? applicationSchema.parse(body.data) : undefined;
+    if (data) draft.phone = data.phone;
     if (data)
       await ownAssets(
         data.documents.map((document) => document.assetId),

@@ -1,57 +1,53 @@
 import { describe, expect, it } from "vitest";
 import { GET } from "@/app/api/phone-countries/route";
-import { getPhoneCountries, internationalPhone } from "./phone-countries";
+import { blankOrUKPhone, ukPhone, ukPhonePrompt } from "./uk-phone";
+import { enquirySchema, registerSchema } from "./validation";
 
-describe("phone countries API", () => {
-  it("returns country names, flags, and calling codes with cache headers", async () => {
-    const response = GET();
-    const { countries } = await response.json();
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toContain("max-age=86400");
-    expect(countries).toContainEqual({
-      code: "GB",
-      name: "United Kingdom",
-      callingCode: "+44",
-      flag: "🇬🇧",
-    });
-    expect(countries).toContainEqual({
-      code: "NG",
-      name: "Nigeria",
-      callingCode: "+234",
-      flag: "🇳🇬",
-    });
-    expect(countries.length).toBeGreaterThan(200);
+describe("UK phone numbers", () => {
+  it("offers only the UK to older clients", async () => {
+    expect((await GET().json()).countries).toEqual([
+      { code: "GB", name: "United Kingdom", callingCode: "+44", flag: "🇬🇧" },
+    ]);
   });
-
-  it("keeps countries with a shared calling code as separate options", () => {
-    const countries = getPhoneCountries();
-    expect(
-      countries.find((country) => country.code === "US")?.callingCode,
-    ).toBe("+1");
-    expect(
-      countries.find((country) => country.code === "CA")?.callingCode,
-    ).toBe("+1");
-    expect(new Set(countries.map((country) => country.code)).size).toBe(
-      countries.length,
-    );
+  it.each([
+    ["07123 456789", "+447123456789"],
+    ["+44 7123 456789", "+447123456789"],
+    ["0044 7123 456789", "+447123456789"],
+    ["(020) 7946-0000", "+442079460000"],
+    ["+44 (0)20 7946 0000", "+442079460000"],
+  ])("normalises %s", (raw, expected) => {
+    expect(ukPhone.parse(raw)).toBe(expected);
   });
-});
-
-describe("international phone numbers", () => {
-  it("removes the UK national trunk prefix", () => {
-    expect(internationalPhone("07123 456789", "GB")).toBe("+447123456789");
+  it.each([
+    "+1 213 373 4253",
+    "0033 1 42 68 53 00",
+    "+2348031234567",
+    "08031234567",
+    "+44 1534 123456",
+    "01481 700000",
+    "01624 756000",
+    "123",
+    "00000000000",
+    "07123456789 ext 1",
+    "call 07123456789",
+    "07123456789012345",
+  ])("rejects %s even when optional", (raw) => {
+    for (const schema of [ukPhone, blankOrUKPhone]) {
+      const result = schema.safeParse(raw);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].message).toBe(ukPhonePrompt);
+    }
   });
-  it("uses the selected country calling code", () => {
-    expect(internationalPhone("0803 123 4567", "NG")).toBe("+2348031234567");
-  });
-  it("preserves significant Italian leading zeros", () => {
-    expect(internationalPhone("02 12345678", "IT")).toBe("+390212345678");
-  });
-  it("honours pasted international numbers instead of adding a second prefix", () => {
-    expect(internationalPhone("+1 213 373 4253", "GB")).toBe("+12133734253");
-  });
-  it("keeps optional empty inputs empty", () => {
-    expect(internationalPhone("", "GB")).toBe("");
-    expect(internationalPhone("   ", "NG")).toBe("");
+  it("permits blanks only on optional fields", () => {
+    expect(ukPhone.safeParse("").success).toBe(false);
+    expect(blankOrUKPhone.parse("  ")).toBe("");
+    for (const schema of [
+      registerSchema.shape.phone,
+      enquirySchema.shape.phone,
+    ]) {
+      expect(schema.safeParse(undefined).success).toBe(true);
+      expect(schema.safeParse("").success).toBe(true);
+      expect(schema.safeParse("+12133734253").success).toBe(false);
+    }
   });
 });

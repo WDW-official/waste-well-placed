@@ -36,7 +36,7 @@ vi.mock("next/headers", () => ({
 const mail = vi.fn<typeof fetch>();
 let replica: MongoMemoryReplSet;
 const email = "customer@example.test";
-const profile = { email, name: "Test Customer", phone: "+447700900123" };
+const profile = { email, name: "Test Customer", phone: "+447123456789" };
 const post = (data: unknown) =>
   new Request("https://example.test/api", {
     method: "POST",

@@ -7,11 +7,7 @@ import {
   type ComponentPropsWithoutRef,
   type FormEvent,
 } from "react";
-import {
-  getCountryCallingCode,
-  parsePhoneNumberFromString,
-  type CountryCode,
-} from "libphonenumber-js/min";
+import { parseUKPhone, ukPhonePrompt } from "@/lib/uk-phone";
 import { z } from "zod";
 import { postcode } from "@/lib/validation";
 
@@ -19,14 +15,13 @@ type Control = HTMLInputElement | HTMLTextAreaElement;
 type Rules = {
   prompt?: string;
   validate?: (value: string) => string | undefined;
-  country?: CountryCode;
   "aria-describedby"?: string;
 };
 
 const email = z.string().email();
 const postcodePrompt = "Enter a full UK postcode, for example SW1A 1AA.";
 
-function explain(field: Control, { prompt, validate, country }: Rules) {
+function explain(field: Control, { prompt, validate }: Rules) {
   const { type, validity, required } = field;
   const password =
     field.autocomplete === "new-password" ||
@@ -49,19 +44,7 @@ function explain(field: Control, { prompt, validate, country }: Rules) {
   )
     return "Enter an email address, for example name@example.com.";
   if (isPostcode && !postcode.safeParse(value).success) return postcodePrompt;
-  if (type === "tel") {
-    const number = parsePhoneNumberFromString(value, {
-      defaultCountry: country ?? "GB",
-      extract: false,
-    });
-    if (
-      !number?.isPossible() ||
-      (country && number.countryCallingCode !== getCountryCallingCode(country))
-    )
-      return !country || country === "GB"
-        ? "Enter a complete phone number, for example 07700 900123."
-        : "Enter a complete phone number for the selected country.";
-  }
+  if (type === "tel" && !parseUKPhone(value)) return ukPhonePrompt;
   if (type === "checkbox")
     return validity.valueMissing
       ? (prompt ?? "Tick this box to continue.")
@@ -160,13 +143,11 @@ export function useFieldValidation<T extends Control = HTMLInputElement>(
 export function ValidatedInput({
   prompt,
   validate,
-  country,
   ...props
 }: ComponentPropsWithoutRef<"input"> & Rules) {
   const { bindings, error } = useFieldValidation({
     prompt,
     validate,
-    country,
     "aria-describedby": props["aria-describedby"],
   });
   return (
