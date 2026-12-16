@@ -65,6 +65,9 @@ async function main() {
       passwordHash: "not-a-login",
       role: "superadmin",
     });
+    const reviewer = await User.create({
+      name: "UI test reviewer",email:"reviewer@example.test",passwordHash:"not-a-login",role:"admin"
+    });
     const driver = await User.create({
       name: "UI test applicant",
       email: "driver@example.test",
@@ -306,8 +309,8 @@ async function main() {
       },
       {
         path: "/admin/operations-settings",
-        role: "superadmin",
-        userId: String(owner._id),
+        role: "admin",
+        userId: String(reviewer._id),
       },
     ];
     let checks = 0;
@@ -544,6 +547,11 @@ async function main() {
         }
         if (scenario.path.startsWith("/admin/drivers/")) {
           await page.getByText("Before approval",{exact:true}).waitFor();
+          if(!await OperationsPolicy.exists({key:"operations",approved:true})){
+            const link=page.getByRole("link",{name:/Open operational policy/});
+            if(await link.getAttribute("href")!=="/admin/operations-settings")throw Error("Missing policy shortcut");
+            await page.getByRole("button",{name:"Check again",exact:true}).click();
+          }
           await page.getByRole("combobox",{name:"Decision"}).click();
           await page.getByRole("option",{name:"Approve and activate"}).click();
           if(await page.getByRole("button",{name:"Approve and activate"}).isEnabled())throw Error("Incomplete application can be activated");
@@ -1007,7 +1015,7 @@ async function main() {
             const filter = page.getByRole("combobox", {name:"Filter by status"});
             await filter.click();
             const quoteTable = scenario.path === "/admin/quotes";
-            const expectedOptions = quoteTable ? ["All statuses","Awaiting customer"] : ["All statuses","Pending payment","Confirmed","Payment · Pending","Payment · Paid","Payment · Failed"];
+            const expectedOptions = quoteTable ? ["All statuses","Awaiting customer"] : ["All statuses","Pending payment","Confirmed","Completed","Payment · Pending","Payment · Paid","Payment · Failed"];
             await page.getByRole("option").first().waitFor();
             const options = await page.getByRole("option").allTextContents();
             if (options.join("|") !== expectedOptions.join("|")) throw Error("Incorrect status options for "+scenario.path+": "+options);
@@ -1635,7 +1643,21 @@ async function main() {
           if (await page.locator('[name="wasteType"]').inputValue() !== "furniture")
             throw Error("Waste type did not update the load form");
         }
+        if(scenario.path==="/admin/operations-settings"&&scenario.role==="admin"){
+          await page.getByText(/You have read-only access/).waitFor();
+          if(await page.getByRole("button",{name:"Approve policy"}).count())throw Error("Admin can approve policy");
+        }
+        if(scenario.path==="/admin/operations-settings"&&scenario.role==="superadmin"){
+          await page.getByRole("button",{name:"Approve policy"}).waitFor();
+          const margin=page.locator('input[name="margin"]');
+          await margin.waitFor();
+          const saved=await OperationsPolicy.findOne({key:"operations"});
+          if(Number(await margin.inputValue())!==(saved?.minimumMarginMinor??1000)/100)throw Error("Wrong margin in owner form");
+          if((await page.locator('textarea[name="note"]').inputValue()).length<10)throw Error("Missing approval note");
+        }
         if (scenario.path === "/admin/settings") {
+          await page.getByRole("link",{name:"Open operational policy",exact:true}).waitFor();
+          await page.getByText(/Example only. Replace this number/).waitFor();
           await page.getByText("Draft for owner review",{exact:true}).waitFor();
           if(await page.getByText("Service configuration",{exact:true}).count()) throw Error("Service configuration is visible");
           if(width===1440) await page.getByRole("navigation",{ name:"Admin navigation",exact:true }).getByRole("link",{name:"Settings",exact:true}).waitFor();

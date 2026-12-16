@@ -127,6 +127,7 @@ export async function GET(req: Request) {
         includePayments ? paymentSnapshot() : undefined,
       ]);
     const present = new Set<unknown>(values);
+    if (view === "jobs") present.add("completed");
     const statuses = allowedStatuses.filter((value) =>
       present.has(statusValue(value)),
     );

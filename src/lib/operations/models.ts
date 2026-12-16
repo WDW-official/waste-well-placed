@@ -256,6 +256,7 @@ const PolicySchema = new Schema(
     minAge: { type: Number, default: 21 },
     maxPoints: { type: Number, default: 6 },
     minimumMarginMinor: { type: Number, default: 0 },
+    note: String,
     approved: { type: Boolean, default: false },
     approvedBy: ref("User"),
     approvedAt: Date,

@@ -4,6 +4,7 @@ import { api } from "@/lib/operations/client";
 import { Select } from "./select";
 import {
   companyDraft,
+  examplePhone,
   fillCompanyBlanks,
   prepareCompanyDraft,
 } from "@/lib/company-draft";
@@ -12,6 +13,7 @@ import {
   ValidatedTextarea,
 } from "@/components/validated-field";
 const labels = {
+  phone: "Example support phone (replace before publishing)",
   legalName: "Registered business name",
   address: "Registered/business address",
   companyNumber: "Company number",
@@ -134,10 +136,7 @@ export function CompanySettings() {
           </p>
         )}
         {!data.company?.approved && (
-          <p>
-            Empty fields show draft suggestions for review. Confirm your contact
-            details and VAT settings before publishing.
-          </p>
+          <p>Review your contact details and VAT settings before publishing.</p>
         )}
         {data.canEdit && (
           <div>
@@ -220,11 +219,18 @@ export function CompanySettings() {
                 }
                 className="input"
                 disabled={!data.canEdit}
+                required={key === "phone" && !!values.approved}
                 value={String(values[key] ?? "")}
                 onChange={(event) =>
                   setValues({ ...values, [key]: event.target.value })
                 }
               />
+              {key === "phone" && values.phone === examplePhone && (
+                <small className="muted">
+                  Example only. Replace this number with your UK support number
+                  before publishing.
+                </small>
+              )}
             </label>
           ))}
         </div>

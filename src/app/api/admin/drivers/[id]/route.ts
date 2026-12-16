@@ -1,5 +1,6 @@
 import {
   driverDocuments,
+  policyBlocker,
   reviewOptions,
   reviewChecks,
 } from "@/lib/operations/driver-review";
@@ -37,8 +38,7 @@ async function blockers(app: Applicant, session?: ClientSession) {
     policy?.minAge,
     policy?.maxPoints,
   );
-  if (!policy?.approved)
-    issues.unshift("The owner must approve the operations policy.");
+  if (!policy?.approved) issues.unshift(policyBlocker);
   if (app.hasFullUkLicence !== true)
     issues.push("Confirm a full UK driving licence.");
   if (

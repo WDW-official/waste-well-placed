@@ -1,3 +1,4 @@
+import { examplePhone } from "@/lib/company-draft";
 import { blankOrUKPhone } from "@/lib/uk-phone";
 import { z } from "zod";
 import { CompanyProfile } from "@/lib/workflow-models";
@@ -43,6 +44,10 @@ export async function POST(req: Request) {
       .strict()
       .parse(await req.json());
     if (data.approved) {
+      requireCondition(
+        data.phone !== examplePhone,
+        "Replace the example support number before publishing",
+      );
       requireCondition(
         data.legalName.length >= 2 &&
           data.address.length >= 5 &&

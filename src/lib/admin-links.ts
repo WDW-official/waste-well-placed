@@ -132,7 +132,7 @@ export const adminLinks: AdminLink[] = [
     name: "Operational policy",
     href: "/admin/operations-settings",
     group: "Administration",
-    permissions: ["policy"],
+    permissions: ["drivers"],
   },
 ];
 

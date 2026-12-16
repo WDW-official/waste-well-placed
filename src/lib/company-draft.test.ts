@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   companyDraft,
+  examplePhone,
   fillCompanyBlanks,
   prepareCompanyDraft,
 } from "./company-draft";
 
 describe("owner company draft", () => {
-  it("leaves approval, phone and tax decisions to the owner", () => {
+  it("uses an example phone and leaves approval and tax decisions to the owner", () => {
     const draft = prepareCompanyDraft(null);
     expect(draft.approved).toBe(false);
-    expect(draft.phone).toBeUndefined();
+    expect(draft.phone).toBe(examplePhone);
     expect(draft.vatRegistered).toBeUndefined();
     expect(draft.companyNumber).toBe("16745107");
     expect(draft.carrierNumber).toBe("CBDU604057");

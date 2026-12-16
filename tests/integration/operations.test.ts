@@ -1,3 +1,6 @@
+import { POST as saveCompanySettings } from "@/app/api/operations/company/route";
+import { POST as saveOwnerPolicy } from "@/app/api/operations/policy/route";
+import { companyDraft } from "@/lib/company-draft";
 import { GET as downloadReport } from "@/app/api/admin/reports/route";
 import { activityReport } from "@/lib/admin-reports";
 import {paymentReport,paymentSnapshot} from "@/lib/payment-report";
@@ -1081,6 +1084,26 @@ describe("customer photo quotations and privacy", () => {
   });
 });
 
+describe("Owner policy defaults", () => {
+  it("allows a temporary phone in a draft but blocks publication",async()=>{
+    actor.role="superadmin";
+    const draft={...companyDraft,phone:"020 7946 0123",vatNumber:"",vatRegistered:false,vatRate:0.2,pricesIncludeVat:false,approved:false};
+    expect((await saveCompanySettings(request(draft))).status).toBe(200);
+    expect((await saveCompanySettings(request({...draft,approved:true}))).status).toBe(422);
+    expect((await CompanyProfile.findOne({key:"company"}))?.approved).toBe(false);
+  });
+  it("returns the approved version and preserves owner edits",async()=>{
+    actor.role="superadmin";
+    const policy={minAge:24,maxPoints:3,minimumMarginMinor:1550,driverPayMode:"percentage",driverRateBps:3500,note:"Owner review of driver eligibility and margin."};
+    const result=await saveOwnerPolicy(request(policy));
+    expect(result.status).toBe(200);
+    const {version}=await result.json();
+    expect(version).toBe(2);
+    const read=await operationsQueue(new Request("https://example.test/api/operations?view=policy&summary=0"));
+    expect((await read.json()).rows[0]).toMatchObject({...policy,approved:true,version});
+  });
+});
+
 describe("Admin submissions and payment refresh", () => {
   async function queue(view = "jobs") {
     const result = await operationsQueue(new Request(`https://example.test/api/operations?view=${view}`));
@@ -1143,14 +1166,20 @@ describe("Admin submissions and payment refresh", () => {
     actor.role="dispatcher";
     expect((await load()).payments).toBeUndefined();
   });
-  it("offers only statuses used by matching jobs before filtering by the chosen status", async () => {
+  it("keeps Completed available alongside statuses used by matching jobs", async () => {
     await Booking.create({reference:"UNPAID", userId:actor.id, status:"pending_payment"});
     const result = await operationsQueue(new Request("https://example.test/api/operations?view=jobs&status=pending_payment"));
     const {statuses, rows} = await result.json();
-    expect(statuses).toEqual(["pending_payment","confirmed"]);
+    expect(statuses).toEqual(["pending_payment","confirmed","completed"]);
     const scoped = await operationsQueue(new Request("https://example.test/api/operations?view=jobs&q=UNPAID&status=reviewing"));
-    expect(await scoped.json()).toMatchObject({statuses:["pending_payment"],selectedStatus:"",count:1});
+    expect(await scoped.json()).toMatchObject({statuses:["pending_payment","completed"],selectedStatus:"",count:1});
     expect(rows.map((row: {reference:string}) => row.reference)).toEqual(["UNPAID"]);
+  });
+  it("filters completed jobs even when there are initially no matches", async () => {
+    const completed = async () => (await operationsQueue(new Request("https://example.test/api/operations?view=jobs&status=completed"))).json();
+    expect(await completed()).toMatchObject({selectedStatus:"completed",count:0,rows:[]});
+    await Booking.create({reference:"DONE", userId:actor.id, status:"completed"});
+    expect(await completed()).toMatchObject({selectedStatus:"completed",count:1,rows:[{reference:"DONE"}]});
   });
   it("filters jobs by each payment state independently of collection status", async () => {
     const states = ["pending", "paid", "failed"];

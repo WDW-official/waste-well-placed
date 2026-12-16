@@ -1,3 +1,4 @@
+export const policyBlocker = "The owner must approve the operations policy.";
 export const driverDocuments = {
   identity: "Proof of identity",
   licence: "Driving licence",

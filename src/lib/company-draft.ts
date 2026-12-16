@@ -1,5 +1,7 @@
 // Owner review only. These suggestions must never be used as public policy fallbacks.
+export const examplePhone = "+442079460123";
 export const companyDraft = {
+  phone: examplePhone,
   legalName: "Waste Well Placed Limited",
   address: "3rd Floor, 86–90 Paul Street, London, EC2A 4NE, United Kingdom",
   companyNumber: "16745107",

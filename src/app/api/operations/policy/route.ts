@@ -24,7 +24,7 @@ export async function POST(req: Request) {
       "Set a positive rate for percentage pay",
     );
     const db = await connectDB();
-    await db.connection.transaction(async (session) => {
+    const version = await db.connection.transaction(async (session) => {
       const policy = await OperationsPolicy.findOneAndUpdate(
         { key: "operations" },
         {
@@ -45,8 +45,9 @@ export async function POST(req: Request) {
         { ...data, version: policy.version },
         session,
       );
+      return policy.version;
     });
-    return ok({ saved: true });
+    return ok({ saved: true, version });
   } catch (error) {
     return errorResponse(error);
   }

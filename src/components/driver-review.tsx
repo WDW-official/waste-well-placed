@@ -5,7 +5,11 @@ import { AdminSkeleton } from "./admin-skeleton";
 import { useEffect, useState } from "react";
 import { api, localDate } from "@/lib/operations/client";
 import { CompanyVehicleForm } from "./company-vehicle-form";
-import { reviewOptions, reviewChecks } from "@/lib/operations/driver-review";
+import {
+  policyBlocker,
+  reviewOptions,
+  reviewChecks,
+} from "@/lib/operations/driver-review";
 import { Select } from "@/components/select";
 type Application = {
   _id: string;
@@ -61,14 +65,14 @@ export function DriverReview({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  async function load(identity = false) {
+  async function load(identity = false, preserveReview = false) {
     try {
       const result = await api<NonNullable<typeof data>>(
         `/api/admin/drivers/${id}${identity ? "?identity=1" : ""}`,
       );
       setData(result);
       if (
-        !identity ||
+        (!identity && !preserveReview) ||
         result.application.version !== data?.application.version
       ) {
         setChecks(result.application.checks ?? {});
@@ -287,6 +291,32 @@ export function DriverReview({ id }: { id: string }) {
                   <li key={issue}>{issue}</li>
                 ))}
               </ul>
+              {data.blockers.includes(policyBlocker) && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <a
+                    href="/admin/operations-settings"
+                    className="btn btn-primary"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open operational policy{" "}
+                    <span className="sr-only">(new tab)</span>
+                  </a>
+                  <button
+                    className="btn btn-outline"
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setError("");
+                      await load(false, true);
+                      setBusy(false);
+                    }}
+                  >
+                    Check again
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {app.status === "more_information" && (

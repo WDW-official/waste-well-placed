@@ -7,20 +7,34 @@ import { AdminSkeleton } from "./admin-skeleton";
 import { useEffect, useState } from "react";
 import { api, moneyInput } from "@/lib/operations/client";
 import { Select } from "@/components/select";
+type Policy = {
+  approved: boolean;
+  version: number;
+  minAge: number;
+  maxPoints: number;
+  minimumMarginMinor: number;
+  driverPayMode: "fixed" | "percentage";
+  driverRateBps: number;
+  note?: string;
+};
 export function OperationsSettings() {
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState("fixed");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [version, setVersion] = useState<number | null>(null);
+  const [policy, setPolicy] = useState<Policy | null>();
   useEffect(() => {
-    void api<{ rows: { version: number }[] }>("/api/operations?view=policy")
-      .then((data) => setVersion(data.rows[0]?.version ?? null))
+    void api<{ rows: Policy[] }>("/api/operations?view=policy&summary=0")
+      .then(({ rows }) => {
+        setPolicy(rows[0] ?? null);
+        setMode(rows[0]?.driverPayMode ?? "fixed");
+      })
       .catch((failure) => setMessage(failure.message))
       .finally(() => setLoading(false));
   }, []);
   if (loading)
     return <AdminSkeleton variant="form" label="Loading operational policy" />;
+  if (policy === undefined) return <p role="alert">{message}</p>;
   return (
     <form
       className="platform-card platform-form"
@@ -30,14 +44,25 @@ export function OperationsSettings() {
         setMessage("");
         const form = new FormData(event.currentTarget);
         try {
-          await api("/api/operations/policy", {
+          const values = {
             minAge: Number(form.get("minAge")),
             maxPoints: Number(form.get("maxPoints")),
             minimumMarginMinor: moneyInput(form.get("margin")),
-            driverPayMode: mode,
-            driverRateBps: Math.round(Number(form.get("rate")) * 100),
+            driverPayMode:
+              mode === "percentage"
+                ? ("percentage" as const)
+                : ("fixed" as const),
+            driverRateBps:
+              mode === "percentage"
+                ? Math.round(Number(form.get("rate")) * 100)
+                : 0,
             note: String(form.get("note")),
-          });
+          };
+          const { version } = await api<{ version: number }>(
+            "/api/operations/policy",
+            values,
+          );
+          setPolicy({ ...values, approved: true, version });
           setMessage("Operational policy approved and versioned.");
         } catch (failure) {
           setMessage(
@@ -50,9 +75,9 @@ export function OperationsSettings() {
     >
       <h2>Owner sign-off</h2>
       <p>
-        {version
-          ? `Current policy version: ${version}.`
-          : "No approved policy yet."}{" "}
+        {policy?.approved
+          ? `Current policy version: ${policy.version}.`
+          : "Draft for owner review. These values are editable and only take effect after approval."}{" "}
         This policy gates driver activation and offers. Confirm the actual
         insurer, operating model and margin requirements before approving.
       </p>
@@ -65,7 +90,7 @@ export function OperationsSettings() {
             className="input"
             min="18"
             max="70"
-            defaultValue="21"
+            defaultValue={policy?.minAge ?? 21}
             required
           />
         </label>
@@ -77,7 +102,7 @@ export function OperationsSettings() {
             className="input"
             min="0"
             max="6"
-            defaultValue="6"
+            defaultValue={policy?.maxPoints ?? 6}
             required
           />
         </label>
@@ -86,6 +111,9 @@ export function OperationsSettings() {
           <ValidatedInput
             className="input"
             name="margin"
+            defaultValue={((policy?.minimumMarginMinor ?? 1000) / 100).toFixed(
+              2,
+            )}
             type="number"
             min="0"
             step="0.01"
@@ -106,24 +134,33 @@ export function OperationsSettings() {
             ]}
           />
         </label>
-        <label>
-          Percentage, if applicable
-          <ValidatedInput
-            className="input"
-            name="rate"
-            type="number"
-            min="0"
-            max="100"
-            step="0.01"
-            defaultValue="0"
-          />
-        </label>
+        {mode === "percentage" && (
+          <label>
+            Percentage of eligible net revenue
+            <ValidatedInput
+              className="input"
+              name="rate"
+              type="number"
+              min="0.01"
+              required
+              max="100"
+              step="0.01"
+              defaultValue={
+                policy?.driverRateBps ? policy.driverRateBps / 100 : undefined
+              }
+            />
+          </label>
+        )}
       </div>
       <label>
         Basis for approval
         <ValidatedTextarea
           className="input"
           name="note"
+          defaultValue={
+            policy?.note ??
+            "Initial operating limits for driver eligibility and job offers. Review after the first month of collections."
+          }
           required
           minLength={10}
           maxLength={1000}
