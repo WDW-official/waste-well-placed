@@ -791,7 +791,7 @@ async function main() {
           const phone = page.locator("#quote-phone");
           const prefix = page.locator("#quote-phone-prefix");
           await prefix.waitFor();
-          if (!/🇬🇧.*\+44/s.test(await prefix.innerText()) || (await phone.boundingBox())!.width < 130)
+          if (!/🇬🇧[\s\S]*\+44/.test(await prefix.innerText()) || (await phone.boundingBox())!.width < 130)
             throw Error("UK flag, prefix or phone input missing or clipped");
           await phone.fill("123");
           await phone.blur();
@@ -912,6 +912,55 @@ async function main() {
             const bounds = await summary.boundingBox();
             if (!bounds || bounds.x<0 || bounds.x+bounds.width>width+1) throw Error("Summary overflows at "+scenario.path);
           }
+          if (scenario.path === "/admin/reports") {
+            const totals=page.locator(".payment-report .admin-table-summary dd");
+            await totals.first().waitFor();
+            if(await totals.first().innerText()!=="£120.00")throw Error("Pending bookings included in paid total");
+            const toggle=page.locator(".report-toggle");
+            if(width<=760){
+              if(await page.locator("#report-options").isVisible())throw Error("Filters should start closed");
+              await toggle.click();
+            }
+            await page.getByRole("link",{name:"Last 7 days",exact:true}).click();
+            await page.waitForURL(/reports.*from=\d/);
+            await page.locator(".payment-plot button").nth(6).waitFor();
+            await page.locator(".payment-plot button").first().click();
+            if (await page.locator(".payment-plot button").count()!==7) throw Error("Payment trend has gaps");
+            await page.getByRole("link",{name:"UI-TEST-JOB",exact:true}).waitFor();
+            const tabs=page.getByRole("navigation",{name:"Report type"});
+            for (const [name,record] of [["Jobs","UI-TEST-JOB"],["Quotes","UI-TEST-QUOTE"],["Drivers","Applicant awaiting review"],["Assignments",""]]){
+              await tabs.getByRole("link",{name,exact:true}).click();
+              await page.locator('.report-toolbar a[aria-current="page"]').filter({hasText:name}).waitFor();
+              if(record) await page.locator(".payment-report table").getByText(record,{exact:true}).first().waitFor();
+              const link=page.getByRole("link",{name:"Download CSV"});
+              const href=await link.getAttribute("href");
+              if(!href?.includes("report="+name.toLowerCase())||!href.match(/from=\d/))throw Error("Lost filter on "+name);
+              if(name==="Quotes"){
+                const downloaded=page.waitForEvent("download");
+                await link.click();
+                const file=await downloaded;
+                if(!file.suggestedFilename().startsWith("quotes-")||await file.failure())throw Error("Quote download failed");
+              }
+              if(width<=760){
+                if(await toggle.getAttribute("aria-expanded")!=="false"||!(await toggle.innerText()).includes("Last 7 days"))throw Error("Wrong filter summary");
+                if(!await tabs.evaluate(el=>el.scrollWidth>el.clientWidth&&el.clientHeight<65))throw Error("Report tabs should slide");
+                await toggle.click();
+              }
+              const apply=await page.locator(".report-controls .btn").boundingBox();
+              if(!apply||apply.height>62)throw Error("Report filter button wraps on "+name);
+              if(width<=760){
+                if(name==="Jobs")await page.screenshot({path:resolve(output,width+"-report-expanded.png")});
+                await toggle.click();
+                const visible=await tabs.evaluate(el=>{
+                  const current=el.querySelector('[aria-current="page"]')!.getBoundingClientRect();
+                  const rail=el.getBoundingClientRect();
+                  return current.left>=rail.left&&current.right<=rail.right;
+                });
+                if(!visible)throw Error("Selected tab out of view on "+name);
+              }
+              if(await page.evaluate(()=>document.body.scrollWidth>window.innerWidth))throw Error("Report overflow "+name);
+            }
+          }
           if (scenario.path === "/admin/notifications") {
             const queue = page.getByRole("table", {name: "Outgoing email"});
             await queue.getByText("password reset").first().waitFor();
@@ -958,10 +1007,19 @@ async function main() {
             const filter = page.getByRole("combobox", {name:"Filter by status"});
             await filter.click();
             const quoteTable = scenario.path === "/admin/quotes";
-            const expectedOptions = quoteTable ? ["All statuses","Awaiting customer"] : ["All statuses","Pending payment","Confirmed"];
+            const expectedOptions = quoteTable ? ["All statuses","Awaiting customer"] : ["All statuses","Pending payment","Confirmed","Payment · Pending","Payment · Paid","Payment · Failed"];
             await page.getByRole("option").first().waitFor();
             const options = await page.getByRole("option").allTextContents();
             if (options.join("|") !== expectedOptions.join("|")) throw Error("Incorrect status options for "+scenario.path+": "+options);
+            if (!quoteTable) {
+              await page.getByRole("option",{name:"Payment · Paid",exact:true}).click();
+              await page.getByText("1 record",{exact:true}).waitFor();
+              await queue.getByText("UI-TEST-JOB",{exact:true}).waitFor();
+              await filter.click();
+              await page.getByRole("option",{name:"Payment · Failed",exact:true}).click();
+              await queue.getByText("No records match this queue.").waitFor();
+              await filter.click();
+            }
             await page.getByRole("option", {name:quoteTable?"Awaiting customer":"Confirmed", exact:true}).click();
             await page.getByText("1 record", {exact:true}).waitFor();
             await queue.getByText(quoteTable?"UI-TEST-QUOTE":"UI-TEST-JOB",{exact:true}).waitFor();
@@ -1000,6 +1058,7 @@ async function main() {
           }
           if (scenario.path === "/admin") {
             await page.locator(".admin-overview-metric").first().waitFor();
+            await page.locator('.payment-overview[href="/admin/reports"]').getByText("£120.00",{exact:true}).first().waitFor();
             if ((await page.locator(".admin-overview-metric").count()) !== 4)
               throw Error("Admin overview must show four summary links");
             const destinations = await page
@@ -1576,6 +1635,21 @@ async function main() {
           if (await page.locator('[name="wasteType"]').inputValue() !== "furniture")
             throw Error("Waste type did not update the load form");
         }
+        if (scenario.path === "/admin/settings") {
+          await page.getByText("Draft for owner review",{exact:true}).waitFor();
+          if(await page.getByText("Service configuration",{exact:true}).count()) throw Error("Service configuration is visible");
+          if(width===1440) await page.getByRole("navigation",{ name:"Admin navigation",exact:true }).getByRole("link",{name:"Settings",exact:true}).waitFor();
+          if(await page.getByLabel("Company number",{exact:true}).inputValue()!=="16745107") throw Error("Missing company number");
+          if(await page.getByLabel("Waste carrier registration",{exact:true}).inputValue()!=="CBDU604057") throw Error("Missing carrier registration");
+          const number = page.getByLabel("Company number",{exact:true});
+          const name = page.getByLabel("Registered business name",{exact:true});
+          await name.fill("Existing company name");
+          await number.clear();
+          await page.getByRole("button",{name:"Fill empty fields"}).click();
+          if(await number.inputValue()!=="16745107" || await name.inputValue()!=="Existing company name") throw Error("Company prefill lost edits or missed an empty field");
+          const policyFields = await page.locator("textarea").evaluateAll(nodes=>nodes.map(node=>(node as HTMLTextAreaElement).value));
+          if (policyFields.length!==3||policyFields.some(text=>text.length<100))throw Error("Missing company policy drafts");
+        }
         if (width === 1440 && scenario.path === "/admin/settings") {
           const scrolled = await page.evaluate(() => {
             const shell =
@@ -1586,6 +1660,10 @@ async function main() {
             const filler = document.createElement("div");
             filler.style.height = "2500px";
             view.append(filler);
+            // Ensure both panes have at least 150px of scrollable content.
+            const navFiller = document.createElement("div");
+            navFiller.style.minHeight = "200px";
+            nav.append(navFiller);
             shell.dataset.persistenceCheck = "kept";
             view.scrollTop = 180;
             nav.scrollTop = 150;

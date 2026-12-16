@@ -286,6 +286,7 @@ const PaymentSchema = new Schema(
   },
   base,
 );
+PaymentSchema.index({ bookingId: 1, status: 1, verifiedAt: 1 });
 const EnquirySchema = new Schema(
   {
     name: String,

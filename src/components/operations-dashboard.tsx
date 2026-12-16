@@ -1,4 +1,6 @@
 "use client";
+import { PaymentOverview } from "./payment-charts";
+import type { PaymentSnapshot } from "@/lib/payment-report";
 import { AdminTableSummary } from "./admin-table-summary";
 import { RefreshCw } from "lucide-react";
 import { AdminPage } from "./admin-page";
@@ -77,7 +79,13 @@ type Row = {
   active?: boolean;
 };
 function statusLabel(value: string) {
-  return value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ");
+  const payment = value.startsWith("payment:");
+  const label = payment ? value.slice("payment:".length) : value;
+  return (
+    (payment ? "Payment · " : "") +
+    label.charAt(0).toUpperCase() +
+    label.slice(1).replaceAll("_", " ")
+  );
 }
 function QueueTable({
   refresh,
@@ -243,6 +251,7 @@ export function OperationsDashboard({
   const searchParams = useSearchParams();
   const initialStatus = searchParams.get("status") ?? "";
   const [rows, setRows] = useState<Row[]>([]);
+  const [payments, setPayments] = useState<PaymentSnapshot>();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [canDispatch, setCanDispatch] = useState(false);
   const [q, setQ] = useState("");
@@ -285,20 +294,26 @@ export function OperationsDashboard({
           count: number;
           breakdown: Record<string, number>;
           statuses: string[];
+          paymentStatuses: string[];
           selectedStatus: string;
           counts: Record<string, number>;
+          payments?: PaymentSnapshot;
           canDispatch: boolean;
         }>(`/api/operations?${params}`);
         if (request !== sequence.current) return;
         setRows(data.rows);
         setCount(data.count);
         setBreakdown(data.breakdown);
-        setStatuses(data.statuses);
+        setStatuses([
+          ...data.statuses,
+          ...data.paymentStatuses.map((value) => "payment:" + value),
+        ]);
         setStatus(data.selectedStatus);
         filters.current.status = data.selectedStatus;
         if (params.get("summary") === "1") {
           summaryLoaded.current = true;
           setCounts(data.counts);
+          setPayments(data.payments);
         }
         setCanDispatch(data.canDispatch);
         setError("");
@@ -372,6 +387,7 @@ export function OperationsDashboard({
           )}
         </nav>
       )}
+      {showSummary && payments && <PaymentOverview data={payments} />}
       <form
         className={
           isQueue || view === "drivers"

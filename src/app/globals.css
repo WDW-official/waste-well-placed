@@ -8267,9 +8267,50 @@ body:has(.customer-access[open]) {
   .admin-table-summary dt { gap: 4px; }
   .admin-table-summary svg { width: 14px; }
   .admin-table-summary:not(:has(> div:nth-child(4))) svg { display: none; }
-  .admin-table-summary[aria-label="Booking report summary"] {
-    grid-auto-flow: row;
-    grid-template-columns: 1fr 1fr;
-  }
-  .admin-table-summary[aria-label="Booking report summary"] > div:last-child { grid-column: 1 / -1; }
+
+}
+
+.admin-workspace .payment-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  border-radius: 16px;
+  background: linear-gradient(110deg,#063e37,#096452);
+  color: white;
+  padding: 16px 20px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.payment-overview > div:first-child { flex: 1 1 auto; }
+.payment-overview strong {
+  display: block;
+  font-size: clamp(23px, 2.4vw, 32px);
+  letter-spacing: -.025em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.payment-overview span, .admin-workspace .payment-overview small { color: #d2f7e8; }
+.payment-week {
+  display: grid;
+  grid-template-columns: auto 106px;
+  align-items: center;
+  gap: 2px 16px;
+}
+.payment-week b { font-size: 17px; }
+.payment-week div {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: flex;
+  height: 46px;
+  gap: 5px;
+  align-items: end;
+}
+.payment-week i { flex:1; border-radius: 3px; background: #71ebbc; }
+.payment-open { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.payment-overview:hover .payment-open { text-decoration: underline; }
+@media (max-width: 640px) {
+  .admin-workspace .payment-overview { gap: 10px; padding: 14px; }
+  .payment-week { width:100%; grid-template-columns: 1fr 100px; order: 3; border-top:1px solid #ffffff30; padding-top:10px; }
+  .payment-week div { height: 32px; }
 }

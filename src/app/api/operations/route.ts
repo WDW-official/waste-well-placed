@@ -1,3 +1,4 @@
+import { paymentSnapshot } from "@/lib/payment-report";
 import { adminRows, adminSearch } from "@/lib/admin-search";
 import { expireOffers } from "@/lib/operations/dispatch";
 import { Types, type Model } from "mongoose";
@@ -86,9 +87,16 @@ export async function GET(req: Request) {
       view === "policy" ? [] : model.distinct(statusField, { ...query });
     const statusValue = (value: string) =>
       view === "facilities" ? value === "active" : value;
+    // Payment state is independent of the collection's workflow status.
+    const paymentStatuses: string[] =
+      view === "jobs" ? ["pending", "paid", "failed"] : [];
+    const payment = paymentStatuses.find(
+      (value) => status === "payment:" + value,
+    );
     const selectedStatus =
-      status && allowedStatuses.includes(status) ? status : "";
-    if (selectedStatus) query[statusField] = statusValue(selectedStatus);
+      status && (payment || allowedStatuses.includes(status)) ? status : "";
+    if (payment) query.paymentStatus = payment;
+    else if (selectedStatus) query[statusField] = statusValue(selectedStatus);
     const projections: Record<string, string> = {
       drivers: "legalName phone postcode basedIn ownsVan status submittedAt",
       notifications: "event subject message status attempts createdAt href",
@@ -101,17 +109,23 @@ export async function GET(req: Request) {
       facilities: { name: 1 },
       issues: { dueAt: 1 },
     };
-    const [{ rows, page, count, breakdown }, values] = await Promise.all([
-      adminRows(
-        model,
-        query,
-        params,
-        projections[view],
-        sorts[view],
-        view === "policy" ? undefined : statusField,
-      ),
-      available,
-    ]);
+    const includePayments =
+      view === "jobs" &&
+      params.get("summary") === "1" &&
+      permitted(user.role, "finance");
+    const [{ rows, page, count, breakdown }, values, payments] =
+      await Promise.all([
+        adminRows(
+          model,
+          query,
+          params,
+          projections[view],
+          sorts[view],
+          view === "policy" ? undefined : statusField,
+        ),
+        available,
+        includePayments ? paymentSnapshot() : undefined,
+      ]);
     const present = new Set<unknown>(values);
     const statuses = allowedStatuses.filter((value) =>
       present.has(statusValue(value)),
@@ -177,8 +191,10 @@ export async function GET(req: Request) {
       count,
       breakdown,
       counts,
+      payments,
       canDispatch,
       statuses,
+      paymentStatuses,
       selectedStatus,
     });
   } catch (error) {

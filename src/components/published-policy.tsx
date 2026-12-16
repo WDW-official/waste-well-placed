@@ -13,7 +13,21 @@ export function PublishedPolicy({
     fetch("/api/company")
       .then((response) => response.json())
       .then((data) => {
-        if (!cancelled) setText(data.company?.[kind] ?? null);
+        if (cancelled) return;
+        const policy = data.company?.[kind];
+        const cancellation = data.company?.cancellationPolicy;
+        setText(
+          kind === "termsText" &&
+            policy &&
+            cancellation &&
+            !policy.includes(cancellation)
+            ? [
+                policy,
+                "Cancellation, rescheduling and refunds",
+                cancellation,
+              ].join("\n\n")
+            : (policy ?? null),
+        );
       })
       .catch(() => {});
     return () => {

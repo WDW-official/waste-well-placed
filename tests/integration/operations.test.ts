@@ -1,3 +1,6 @@
+import { GET as downloadReport } from "@/app/api/admin/reports/route";
+import { activityReport } from "@/lib/admin-reports";
+import {paymentReport,paymentSnapshot} from "@/lib/payment-report";
 import {maintainDrivers} from "@/lib/operations/driver-maintenance";
 import {
   afterAll,
@@ -1084,6 +1087,62 @@ describe("Admin submissions and payment refresh", () => {
     expect(result.status).toBe(200);
     return (await result.json()).rows;
   }
+  const csv = (query:string) => downloadReport(new Request("https://example.test/api/admin/reports?report="+query));
+  it("exports every matching quote across pages using UK dates and safe CSV fields",async()=>{
+    await Quote.insertMany(Array.from({length:12},(_,i)=>({reference:'=TEST,"'+i+'"',status:"accepted",totalMinor:12345,createdAt:new Date("2026-06-30T23:30:00Z")})));
+    await Quote.create({reference:"OTHER",createdAt:new Date("2026-06-30T23:30:00Z")});
+    await Quote.create({reference:"TEST-EARLY",createdAt:new Date("2026-06-30T19:30:00Z")});
+    const report=await activityReport("quotes",{from:"2026-07-01",to:"2026-07-01"},"test",0);
+    expect(report.count).toBe(12);
+    expect(report.rows).toHaveLength(10);
+    expect(report.points[0].count).toBe(12);
+    const response=await csv("quotes&from=2026-07-01&to=2026-07-01&q=test&page=2");
+    expect(response.headers.get("content-disposition")).toContain("attachment");
+    const body=await response.text();
+    expect(body.trim().split("\r\n")).toHaveLength(13);
+    expect(body).toContain(`"'=TEST,""0"""`);
+    expect(body).toContain("123.45");
+    expect(body).not.toMatch(/OTHER|EARLY/);
+  });
+  it("reports jobs, payments and drivers without private driver documents or drafts",async()=>{
+    await DriverApplication.create({userId:actor.id,status:"draft",legalName:"Unfinished"});
+    await Assignment.create({driverId,bookingId,facilityId,offerMinor:1500,status:"accepted"});
+    expect(await (await csv("jobs")).text()).toContain("confirmed");
+    expect(await (await csv("payments")).text()).toContain("120.00");
+    const applicants=await (await csv("drivers")).text();
+    expect(applicants).toContain("Test driver");
+    expect(applicants).not.toMatch(/Unfinished|1990-01-01/);
+    const assignments=await (await csv("assignments&q=Test%20driver")).text();
+    expect(assignments).toContain("TEST-");
+    expect(assignments).toContain("Test driver");
+    expect((await csv("jobs&from=2026-02-31")).status).toBe(422);
+    actor.role="dispatcher";
+    expect((await csv("drivers")).status).toBe(403);
+    expect((await csv("payments")).status).toBe(403);
+    actor.role="finance";
+    expect((await csv("assignments")).status).toBe(403);
+    expect((await csv("quotes")).status).toBe(403);
+  });
+  it("reports received payments once, including refunds and UK dates", async () => {
+    await Booking.updateOne({_id:bookingId},{paidMinor:10000,refundsMinor:1500,chargebackMinor:500,kind:"load"});
+    const verifiedAt=new Date("2026-06-30T23:30:00Z");
+    await Payment.create({bookingId,verifiedAt,amountMinor:10000,status:"paid",providerRef:"first"});
+    await Payment.create({bookingId,verifiedAt,amountMinor:10000,status:"paid",providerRef:"duplicate"});
+    await Booking.create({userId:actor.id,reference:"UNPAID",idempotencyKey:"u",paymentStatus:"pending",price:{totalMinor:45000}});
+    await Booking.create({userId:actor.id,reference:"RETURNED",idempotencyKey:"r",paymentStatus:"refunded",paidMinor:4000,refundsMinor:4000,createdAt:new Date("2026-06-15")});
+    const report=await paymentReport({from:"2026-07-01",to:"2026-07-03"},"",0);
+    expect(report).toMatchObject({paid:10000,refunds:1500,disputed:500,count:1,estimated:0});
+    expect(report.points.map(p=>p.paid)).toEqual([10000,0,0]);
+    expect(report.statuses).toEqual([{_id:"confirmed",paid:10000,count:1}]);
+    expect(await paymentSnapshot()).toMatchObject({paid:14000,refunds:5500,count:2,estimated:1});
+    expect(await paymentReport({},"RETURNED",0)).toMatchObject({paid:4000,refunds:4000,count:1});
+  });
+  it("keeps the overview payment report restricted to finance roles", async () => {
+    const load = async () => (await operationsQueue(new Request("https://example.test/api/operations?view=jobs&summary=1"))).json();
+    expect((await load()).payments).toMatchObject({paid:12000,count:1});
+    actor.role="dispatcher";
+    expect((await load()).payments).toBeUndefined();
+  });
   it("offers only statuses used by matching jobs before filtering by the chosen status", async () => {
     await Booking.create({reference:"UNPAID", userId:actor.id, status:"pending_payment"});
     const result = await operationsQueue(new Request("https://example.test/api/operations?view=jobs&status=pending_payment"));
@@ -1092,6 +1151,25 @@ describe("Admin submissions and payment refresh", () => {
     const scoped = await operationsQueue(new Request("https://example.test/api/operations?view=jobs&q=UNPAID&status=reviewing"));
     expect(await scoped.json()).toMatchObject({statuses:["pending_payment"],selectedStatus:"",count:1});
     expect(rows.map((row: {reference:string}) => row.reference)).toEqual(["UNPAID"]);
+  });
+  it("filters jobs by each payment state independently of collection status", async () => {
+    const states = ["pending", "paid", "failed"];
+    const list = async (view:string,state:string) => {
+      const response = await operationsQueue(new Request("https://example.test/api/operations?view="+view+"&summary=0&status=payment:"+state));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    for (const paymentStatus of states) {
+      await Booking.updateOne({_id:bookingId},{paymentStatus});
+      const result = await list("jobs",paymentStatus);
+      expect(result).toMatchObject({paymentStatuses:states,selectedStatus:"payment:"+paymentStatus,count:1,breakdown:{confirmed:1}});
+      expect(result.rows[0]).toMatchObject({paymentStatus,status:"confirmed"});
+    }
+    expect(await list("jobs","paid")).toMatchObject({count:0,rows:[]});
+    for (const removed of ["deposit_paid", "part_paid", "refunded"]) {
+      expect(await list("jobs", removed)).toMatchObject({paymentStatuses: states, selectedStatus: ""});
+    }
+    expect(await list("quotes","paid")).toMatchObject({paymentStatuses:[],selectedStatus:""});
   });
   it("searches every page before applying a stable ten-row limit", async () => {
     await Quote.insertMany(Array.from({length: 105}, (_, i) => ({

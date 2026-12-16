@@ -7,12 +7,14 @@ export function AdminPagination({
   loading = false,
   onPageChange,
   q = "",
+  filters = {},
 }: {
   page: number;
   count: number;
   loading?: boolean;
   onPageChange?: (page: number) => void;
   q?: string;
+  filters?: Record<string, string>;
 }) {
   const pages = pageCount(count);
   function control(label: string, target: number) {
@@ -22,7 +24,9 @@ export function AdminPagination({
       return (
         <Link
           className={className}
-          href={"?" + new URLSearchParams({ q, page: String(target) })}
+          href={
+            "?" + new URLSearchParams({ ...filters, q, page: String(target) })
+          }
         >
           {label}
         </Link>

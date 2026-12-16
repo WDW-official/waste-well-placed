@@ -74,12 +74,12 @@ export const adminLinks: AdminLink[] = [
   //   group: "Finance",
   //   permissions: ["finance"],
   // },
-  // {
-  //   name: "Reports",
-  //   href: "/admin/reports",
-  //   group: "Finance",
-  //   permissions: ["finance"],
-  // },
+  {
+    name: "Reports",
+    href: "/admin/reports",
+    group: "Insights",
+    permissions: ["finance", "operations", "drivers"],
+  },
   {
     name: "Pricing",
     href: "/admin/pricing",
@@ -122,16 +122,16 @@ export const adminLinks: AdminLink[] = [
     group: "Manage",
     permissions: ["operations"],
   },
-  // {
-  //   name: "Company & launch",
-  //   href: "/admin/settings",
-  //   group: "Settings",
-  //   permissions: ["operations"],
-  // },
+  {
+    name: "Settings",
+    href: "/admin/settings",
+    group: "Administration",
+    permissions: ["operations", "verify", "finance"],
+  },
   {
     name: "Operational policy",
     href: "/admin/operations-settings",
-    group: "Settings",
+    group: "Administration",
     permissions: ["policy"],
   },
 ];

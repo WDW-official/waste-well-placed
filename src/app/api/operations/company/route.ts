@@ -5,20 +5,7 @@ import { connectDB } from "@/lib/db";
 import { requireUser, requireCondition } from "@/lib/operations/security";
 import { backoffice, permitted } from "@/lib/operations/policy";
 import { audit } from "@/lib/operations/events";
-import { getResendConfig } from "@/lib/notifications";
 import { ensureSameOrigin, errorResponse, fail, ok } from "@/lib/http";
-function configuration() {
-  const { apiKey, from } = getResendConfig();
-  return {
-    STRIPE_SECRET_KEY: !!process.env.STRIPE_SECRET_KEY,
-    STRIPE_WEBHOOK_SECRET: !!process.env.STRIPE_WEBHOOK_SECRET,
-    DRIVER_DATA_KEY: !!process.env.DRIVER_DATA_KEY,
-    CRON_SECRET: !!process.env.CRON_SECRET,
-    RESEND_API_KEY: !!apiKey,
-    NOTIFICATION_FROM_EMAIL: !!from,
-    NEXT_PUBLIC_SITE_URL: !!process.env.NEXT_PUBLIC_SITE_URL,
-  };
-}
 export async function GET() {
   try {
     const user = await requireUser();
@@ -27,7 +14,6 @@ export async function GET() {
     return ok({
       company: await CompanyProfile.findOne({ key: "company" }).lean(),
       canEdit: permitted(user.role, "policy"),
-      configuration: configuration(),
     });
   } catch (error) {
     return errorResponse(error);
