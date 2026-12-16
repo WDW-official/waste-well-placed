@@ -6,10 +6,22 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Forgot() {
+export default async function Forgot({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string }>;
+}) {
+  const driver = (await searchParams).from === "driver";
   return (
     <>
-      <PageTitle title="Account recovery" />
+      <PageTitle
+        back={
+          driver
+            ? { href: "/driver/login", label: "Driver sign in" }
+            : { href: "/login", label: "Sign in" }
+        }
+        title="Account recovery"
+      />
       <div className="container section max-w-lg">
         <PasswordRecovery />
       </div>

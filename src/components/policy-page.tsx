@@ -1,3 +1,4 @@
+import { BackLink } from "./back-link";
 import { FileText, ShieldCheck } from "lucide-react";
 
 export function PolicyPage({
@@ -16,9 +17,12 @@ export function PolicyPage({
     <div className="policy-page">
       <header className="policy-heading">
         <div className="policy-heading-inner">
-          <span className="policy-symbol">
-            <Icon size={26} aria-hidden="true" />
-          </span>
+          <div className="flex items-start justify-between gap-3">
+            <BackLink href="/" label="Home" />
+            <span className="policy-symbol">
+              <Icon size={26} aria-hidden="true" />
+            </span>
+          </div>
           <span className="eyebrow">
             {kind === "privacy" ? "YOUR INFORMATION" : "USING OUR SERVICES"}
           </span>

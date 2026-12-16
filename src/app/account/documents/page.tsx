@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-link";
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
@@ -14,6 +15,7 @@ export default async function Documents() {
     .lean();
   return (
     <>
+      <BackLink href="/account" label="Overview" />
       <h1>My documents</h1>
       <div className="card p-7">
         {rows.map((r) => (

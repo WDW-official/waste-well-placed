@@ -9,6 +9,7 @@ export default async function DriverAccessPage({
   const params = await searchParams;
   return (
     <PlatformShell
+      back={{ href: "/driver/login", label: "Driver sign in" }}
       title="Your driver application"
       subtitle="Secure access to your application and approved driver account."
     >

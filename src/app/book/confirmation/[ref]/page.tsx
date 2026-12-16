@@ -9,6 +9,7 @@ export default async function Confirmation({
   return (
     <>
       <PageTitle
+        back={{ href: "/", label: "Home" }}
         title="Your booking is being confirmed"
         desc="Payment confirmation may take a moment. Check the current status in your account."
       />

@@ -1,4 +1,5 @@
 "use client";
+import { BackLink } from "@/components/back-link";
 import {
   useCustomerAccess,
   currentCustomer,
@@ -200,6 +201,7 @@ export default function PhotoQuote() {
       {access.dialog}
       <div className="container quote-request-layout">
         <aside className="quote-request-intro">
+          <BackLink href="/book" label="Booking options" />
           <h1>
             Get a quote<span>.</span>
           </h1>

@@ -3,6 +3,7 @@ import { DashLayout } from "@/components/dash-layout";
 export default function Invoices() {
   return (
     <DashLayout
+      back={{ href: "/portal", label: "Portal overview" }}
       type="Business portal"
       title="Business invoices"
       links={[

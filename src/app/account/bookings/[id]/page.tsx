@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-link";
 import { ContinuePayment } from "@/components/continue-payment";
 import { ReviewForm } from "@/components/review-form";
 import { Invoice } from "@/lib/workflow-models";
@@ -26,9 +27,7 @@ export default async function Detail({
     .lean();
   return (
     <>
-      <Link className="account-back" href="/account/bookings">
-        ← All bookings
-      </Link>
+      <BackLink href="/account/bookings" label="All bookings" />
       <h1>Booking {b.reference}</h1>
       <div className="grid md:grid-cols-2 gap-6">
         <div className="card p-7">

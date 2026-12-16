@@ -1,4 +1,6 @@
 "use client";
+import { AdminStatus } from "./admin-status";
+import { RecordHeader, RecordFacts } from "./admin-detail";
 import {
   ValidatedInput,
   ValidatedTextarea,
@@ -214,25 +216,22 @@ export function JobCockpit({
     !job.chargebackMinor;
   const post = (body: unknown) => api(`/api/operations/jobs/${id}`, body);
   return (
-    <div className="platform-stack">
-      <div className="platform-card">
-        <div className="platform-card-heading">
-          <h2>{job.reference}</h2>
-          <span className="platform-badge">
-            {job.status.replaceAll("_", " ")}
-          </span>
-        </div>
-        <p>
-          {job.contact?.name} · {job.address?.postcode} ·{" "}
-          {localDate(job.scheduledAt)}
-        </p>
-        <p>
-          Payment: {job.paymentStatus} · {gbp(job.price?.totalMinor ?? 0)}
-        </p>
+    <div className="platform-stack admin-detail">
+      <RecordHeader
+        kind="job"
+        title={job.reference}
+        status={job.status}
+        items={[
+          ["Customer", job.contact?.name],
+          ["Collection", localDate(job.scheduledAt)],
+          ["Payment", <AdminStatus key="payment" status={job.paymentStatus} />],
+          ["Total", gbp(job.price?.totalMinor ?? 0)],
+        ]}
+      >
         {job.paymentStatus === "pending" && (
           <CheckPayment bookingId={id} onChecked={load} />
         )}
-      </div>
+      </RecordHeader>
       <div className="platform-tabs" role="tablist" aria-label="Job sections">
         {[
           "Summary",
@@ -265,18 +264,20 @@ export function JobCockpit({
         {tab === "Summary" && (
           <>
             <h2>Collection summary</h2>
-            <p>
-              {[job.address?.line1, job.address?.city, job.address?.postcode]
-                .filter(Boolean)
-                .join(", ")}
-            </p>
-            <p>
-              Source: {job.source ?? job.kind}
-              <br />
-              Access: {job.address?.notes || "No access notes"}
-              <br />
-              Internal notes: {job.notes || "None"}
-            </p>
+            <RecordFacts
+              hideEmpty
+              items={[
+                [
+                  "Collection address",
+                  [job.address?.line1, job.address?.city, job.address?.postcode]
+                    .filter(Boolean)
+                    .join(", "),
+                ],
+                ["Source", job.source ?? job.kind],
+                ["Access", job.address?.notes || "No access notes"],
+                ["Internal notes", job.notes || "None"],
+              ]}
+            />
             <div className="platform-actions">
               {job.contact?.phone && (
                 <a
@@ -303,7 +304,7 @@ export function JobCockpit({
             {data.issues.map((issue) => (
               <div className="platform-timeline" key={issue._id}>
                 <strong>
-                  {issue.kind} · {issue.status}
+                  {issue.kind} · <AdminStatus status={issue.status} />
                 </strong>
                 <p>{issue.note}</p>
                 <small>Due: {localDate(issue.dueAt)}</small>
@@ -381,7 +382,7 @@ export function JobCockpit({
               <br />
               VAT: {gbp(job.price?.vatMinor ?? 0)}
               <br />
-              Payment state: {job.paymentStatus}
+              Payment state <AdminStatus status={job.paymentStatus} />
             </p>
             {data.quote && (
               <Link
@@ -586,8 +587,8 @@ export function JobCockpit({
             {data.assignments.map((assignment) => (
               <div className="platform-timeline" key={assignment._id}>
                 <p>
-                  {assignment.status} · Driver {assignment.driverId} ·{" "}
-                  {gbp(assignment.offerMinor)}
+                  <AdminStatus status={assignment.status} /> · Driver{" "}
+                  {assignment.driverId} · {gbp(assignment.offerMinor)}
                 </p>
                 {assignment.live && data.permissions.dispatch && (
                   <ActionForm
@@ -623,7 +624,7 @@ export function JobCockpit({
             )}
             {data.evidence.map((evidence) => (
               <article className="platform-timeline" key={evidence._id}>
-                <span className="platform-badge">{evidence.status}</span>
+                <AdminStatus status={evidence.status} />
                 <h3>Before pickup</h3>
                 <AssetLinks
                   ids={evidence.beforeAssetIds}
@@ -712,7 +713,8 @@ export function JobCockpit({
             <h3 className="mt-5">Customer milestones</h3>
             {job.events.map((event, index) => (
               <p key={index}>
-                {localDate(event.at)} · {event.status} · {event.note}
+                {localDate(event.at)} · <AdminStatus status={event.status} /> ·{" "}
+                {event.note}
               </p>
             ))}
           </>
@@ -742,7 +744,7 @@ export function JobCockpit({
                 className="platform-timeline"
               >
                 <h3>
-                  {payout.status} ·{" "}
+                  <AdminStatus status={payout.status} /> ·{" "}
                   {gbp(
                     payout.offeredMinor +
                       payout.adjustments.reduce(

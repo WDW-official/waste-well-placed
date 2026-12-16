@@ -72,7 +72,7 @@ function CreateRecordModal({
   useEffect(() => {
     if (name === "slots")
       void api<{ rows: { _id: string; name: string }[] }>(
-        "/api/admin/collections?name=zones",
+        "/api/admin/collections?name=zones&options=1",
       )
         .then((data) => setZones(data.rows))
         .catch(() =>

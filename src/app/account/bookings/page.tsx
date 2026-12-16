@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-link";
 import { getSession } from "@/lib/auth";
 import { CustomerBookings } from "@/components/customer-bookings";
 import { redirect } from "next/navigation";
@@ -8,6 +9,7 @@ export default async function MyBookings() {
   if (!user) redirect("/login");
   return (
     <>
+      <BackLink href="/account" label="Overview" />
       <div className="account-section-heading">
         <h1>My bookings</h1>
         <Link href="/book">

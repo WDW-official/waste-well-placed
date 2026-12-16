@@ -7,14 +7,14 @@ export default async function Apply() {
   const user = await getSession();
   return (
     <PlatformShell
+      back={
+        user?.role === "driver" && !user.driverPasswordPending
+          ? { href: "/driver", label: "Workspace" }
+          : { href: "/work-with-us", label: "Work with us" }
+      }
       links={
         user?.role === "driver"
-          ? [
-              ...(!user.driverPasswordPending
-                ? [{ name: "Workspace", href: "/driver" }]
-                : []),
-              { name: "Sign out", href: "/driver/logout" },
-            ]
+          ? [{ name: "Sign out", href: "/driver/logout" }]
           : []
       }
       title="Apply to drive with us"

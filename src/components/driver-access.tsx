@@ -247,7 +247,10 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
               </label>
             )}
             {!register && (
-              <Link href="/forgot-password" className="access-forgot">
+              <Link
+                href="/forgot-password?from=driver"
+                className="access-forgot"
+              >
                 Forgot your password?
               </Link>
             )}
@@ -281,7 +284,12 @@ export function DriverAccess({ register = false }: { register?: boolean }) {
           </Link>
         </p>
         {register && (
-          <Link className="underline driver-start-privacy" href="/privacy">
+          <Link
+            className="underline driver-start-privacy"
+            href="/privacy"
+            target="_blank"
+            rel="noreferrer"
+          >
             How we use your application details
           </Link>
         )}

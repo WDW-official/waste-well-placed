@@ -291,6 +291,11 @@ export default function Details() {
   return (
     <BookingShell
       step={1}
+      previous={
+        draft?.kind === "items"
+          ? { href: "/book/items", label: "Item selection" }
+          : undefined
+      }
       title="Build your quote"
       desc="Just a few more details, and we’ll check your personalised price. Nothing to pay until the final step."
     >
@@ -422,7 +427,12 @@ export default function Details() {
                         </div>
                         <p className="quote-step-description">
                           Your details are used to manage this booking. Read our{" "}
-                          <Link href="/privacy" className="underline">
+                          <Link
+                            href="/privacy"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline"
+                          >
                             privacy information
                           </Link>
                           .

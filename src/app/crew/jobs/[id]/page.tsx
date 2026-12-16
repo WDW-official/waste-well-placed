@@ -19,6 +19,7 @@ export default async function Job({
     notFound();
   return (
     <DashLayout
+      back={{ href: "/crew", label: "Current jobs" }}
       type="Collection crew"
       title={job.reference ?? "Collection job"}
       links={[

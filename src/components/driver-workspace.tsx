@@ -1,9 +1,18 @@
 "use client";
+import { BackLink } from "@/components/back-link";
 import {
   ValidatedInput,
   ValidatedTextarea,
 } from "@/components/validated-field";
-import { Bell, House, RefreshCw, Truck, UserRound, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  Bell,
+  House,
+  RefreshCw,
+  Truck,
+  UserRound,
+  Wallet,
+} from "lucide-react";
 import {
   Countdown,
   Earnings,
@@ -174,7 +183,19 @@ export function DriverWorkspace() {
   return (
     <div className="driver-desk platform-stack platform-shell">
       <header className="flex items-center justify-between gap-3">
-        <div>
+        {tab === "Home" ? (
+          <BackLink href="/" label="Website" compact />
+        ) : (
+          <button
+            type="button"
+            className="page-back page-back-icon"
+            aria-label="Back to driver home"
+            onClick={() => open("Home")}
+          >
+            <ArrowLeft size={19} aria-hidden />
+          </button>
+        )}
+        <div className="flex-1 min-w-0">
           <span className="eyebrow">Waste Well Placed · Driver</span>
           <h1>
             {tab === "Home"

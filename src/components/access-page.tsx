@@ -14,8 +14,13 @@ export function AccessPage({
     <section className="access-page">
       <div className="access-layout">
         <div className="access-welcome">
-          <Link href="/" className="access-back" aria-label="Back to home">
-            <ArrowLeft size={18} aria-hidden="true" /> <span>Back to home</span>
+          <Link
+            href={driver ? "/work-with-us" : "/"}
+            className="access-back"
+            aria-label={driver ? "Back to Work with us" : "Back to home"}
+          >
+            <ArrowLeft size={18} aria-hidden="true" />{" "}
+            <span>{driver ? "Work with us" : "Back to home"}</span>
           </Link>
           <div className="access-welcome-copy">
             <span className="access-eyebrow">
@@ -72,7 +77,9 @@ export function AccessPage({
           {children}
           <p className="access-privacy">
             Your space. Your details.{" "}
-            <Link href="/privacy">Our privacy promise</Link>
+            <Link href="/privacy" target="_blank" rel="noreferrer">
+              Our privacy promise
+            </Link>
           </p>
         </div>
       </div>

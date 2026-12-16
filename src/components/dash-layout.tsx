@@ -1,12 +1,15 @@
+import { BackLink, type BackDestination } from "@/components/back-link";
 import Link from "next/link";
 export function DashLayout({
   type,
   title,
+  back,
   links,
   children,
 }: {
   type: string;
   title: string;
+  back?: BackDestination;
   links: { name: string; href: string }[];
   children: React.ReactNode;
 }) {
@@ -23,6 +26,7 @@ export function DashLayout({
         </nav>
       </aside>
       <div className="dashboard-main">
+        {back && <BackLink {...back} />}
         <h1 className="heading mb-8">{title}</h1>
         {children}
       </div>

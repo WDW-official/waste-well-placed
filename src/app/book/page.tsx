@@ -9,6 +9,7 @@ export default function Book() {
   return (
     <>
       <PageTitle
+        back={{ href: "/", label: "Home" }}
         title="Book a waste collection"
         desc="Select how you want to describe your waste. You can review all details before making payment."
       />

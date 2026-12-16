@@ -1,3 +1,4 @@
+import { adminRows, adminSearch } from "@/lib/admin-search";
 import type { Model } from "mongoose";
 import { getSession, isStaff } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
@@ -55,22 +56,32 @@ export async function GET(req: Request) {
     const name = z.enum(allowed).parse(params.get("name"));
     await connectDB();
     if (["tariffs", "catalog"].includes(name)) await initialisePriceBook();
-    const page = Math.min(100, Math.max(1, Number(params.get("page") || 1)));
-    const query = {};
-    const rows = await collections[name]
-      .find(query)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * 20)
-      .limit(20)
-      .select(
-        name === "users" ? "name email phone role createdAt updatedAt" : "",
-      )
-      .lean();
-    const count = await collections[name].countDocuments(query);
+    if (name === "zones" && params.get("options") === "1")
+      return ok({
+        rows: await Zone.find().select("name").sort({ name: 1, _id: 1 }).lean(),
+      });
+    const groupFields: Record<string, string> = {
+      users: "role",
+      tariffs: "active",
+      catalog: "active",
+      slots: "active",
+      zones: "active",
+      posts: "published",
+      reviews: "approved",
+    };
+    const { rows, count, page, breakdown } = await adminRows(
+      collections[name],
+      adminSearch(name, params.get("q")),
+      params,
+      name === "users" ? "name email phone role createdAt updatedAt" : "",
+      undefined,
+      groupFields[name],
+    );
     return ok({
       rows,
       count,
       page,
+      breakdown,
       editableFields:
         name === "bookings" || ["admin", "superadmin"].includes(u.role)
           ? (adminEditableFields[name] ?? [])

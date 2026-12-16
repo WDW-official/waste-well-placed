@@ -69,6 +69,7 @@ export function CustomerQuote({ id, token }: { id: string; token: string }) {
   }
   return (
     <PlatformShell
+      back={{ href: "/", label: "Home" }}
       title={quote?.reference ?? "Your quotation"}
       subtitle="Review your request and collection quotation."
     >

@@ -8,6 +8,7 @@ export default function Enquire() {
   return (
     <>
       <PageTitle
+        back={{ href: "/business", label: "Business" }}
         title="Business collection enquiry"
         desc="Share details of your premises, waste stream and preferred frequency."
       />

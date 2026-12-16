@@ -1,5 +1,6 @@
+import { adminRows, adminSearch } from "@/lib/admin-search";
 import { expireOffers } from "@/lib/operations/dispatch";
-import type { Schema } from "mongoose";
+import { Types, type Model } from "mongoose";
 import { z } from "zod";
 import { requireUser, requireCondition } from "@/lib/operations/security";
 import { permitted, backoffice } from "@/lib/operations/policy";
@@ -52,101 +53,72 @@ export async function GET(req: Request) {
     await connectDB();
     if (view === "jobs" && permitted(user.role, "operations"))
       await expireOffers();
-    const search = (params.get("q") ?? "")
-      .slice(0, 100)
-      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const status = params.get("status");
-    const statusModels: Record<string, { schema: Schema }> = {
+    const models = {
       jobs: Booking,
       quotes: Quote,
       drivers: DriverApplication,
+      facilities: Facility,
       payouts: Payout,
       issues: Issue,
       notifications: Notification,
-    };
-    const statuses: string[] =
+      enquiries: Enquiry,
+      policy: OperationsPolicy,
+    } as unknown as Record<string, Model<unknown>>;
+    const model = models[view];
+    const allowedStatuses: string[] =
       view === "enquiries"
         ? ["new"]
         : view === "facilities"
           ? ["active", "inactive"]
           : view === "policy"
             ? []
-            : statusModels[view].schema.path("status").options.enum;
-    let rows: unknown[] = [];
-    if (view === "jobs")
-      rows = await Booking.find({
-        ...(search
-          ? {
-              $or: [
-                { reference: new RegExp(search, "i") },
-                { "address.postcode": new RegExp(search, "i") },
-                { "contact.email": new RegExp(search, "i") },
-              ],
-            }
-          : {}),
-        ...(status ? { status } : {}),
-      })
-        .sort({ createdAt: -1, _id: -1 })
-        .limit(100)
-        .lean();
-    if (view === "quotes")
-      rows = await Quote.find({
-        ...(search ? { reference: new RegExp(search, "i") } : {}),
-        ...(status ? { status } : {}),
-      })
-        .sort({ createdAt: -1, _id: -1 })
-        .limit(100)
-        .lean();
-    if (view === "drivers")
-      rows = await DriverApplication.find({
-        ...(status ? { status } : {}),
-        ...(search
-          ? {
-              $or: ["legalName", "phone", "postcode", "basedIn"].map((key) => ({
-                [key]: new RegExp(search, "i"),
-              })),
-            }
-          : {}),
-      })
-        .select("legalName phone postcode basedIn ownsVan status submittedAt")
-        .sort({ submittedAt: -1, _id: -1 })
-        .limit(100)
-        .lean();
-    if (view === "facilities")
-      rows = await Facility.find(status ? { active: status === "active" } : {})
-        .sort({ name: 1 })
-        .limit(100)
-        .lean();
-    if (view === "payouts")
-      rows = await Payout.find({ ...(status ? { status } : {}) })
-        .sort({ createdAt: -1 })
-        .limit(100)
-        .lean();
-    if (view === "issues")
-      rows = await Issue.find({ ...(status ? { status } : {}) })
-        .sort({ dueAt: 1 })
-        .limit(100)
-        .lean();
-    if (view === "policy")
-      rows = [
-        await OperationsPolicy.findOne({ key: "operations" }).lean(),
-      ].filter(Boolean);
+            : model.schema.path("status").options.enum;
+    const query: Record<string, unknown> =
+      view === "policy"
+        ? { key: "operations" }
+        : adminSearch(view, params.get("q"));
     if (view === "notifications")
-      rows = await Notification.find({
-        recipientId: user.id,
-        ...(status ? { status } : {}),
-      })
-        .select("event subject message status attempts createdAt href")
-        .sort({ createdAt: -1 })
-        .limit(100)
-        .lean();
-    if (view === "enquiries")
-      rows = await Enquiry.find(status ? { status } : {})
-        .sort({ createdAt: -1 })
-        .limit(100)
-        .lean();
+      query.recipientId = new Types.ObjectId(user.id);
+    // Offer statuses across all matching pages, before applying the status filter.
+    const statusField = view === "facilities" ? "active" : "status";
+    const available =
+      view === "policy" ? [] : model.distinct(statusField, { ...query });
+    const statusValue = (value: string) =>
+      view === "facilities" ? value === "active" : value;
+    const selectedStatus =
+      status && allowedStatuses.includes(status) ? status : "";
+    if (selectedStatus) query[statusField] = statusValue(selectedStatus);
+    const projections: Record<string, string> = {
+      drivers: "legalName phone postcode basedIn ownsVan status submittedAt",
+      notifications: "event subject message status attempts createdAt href",
+      jobs: "reference contact address.postcode status paymentStatus paidMinor scheduledAt createdAt price.totalMinor photos.secureUrl refundsMinor chargebackMinor assignmentId",
+      quotes:
+        "reference customer address.postcode createdAt status totalMinor photos.secureUrl",
+    };
+    const sorts: Record<string, Record<string, 1 | -1>> = {
+      drivers: { submittedAt: -1 },
+      facilities: { name: 1 },
+      issues: { dueAt: 1 },
+    };
+    const [{ rows, page, count, breakdown }, values] = await Promise.all([
+      adminRows(
+        model,
+        query,
+        params,
+        projections[view],
+        sorts[view],
+        view === "policy" ? undefined : statusField,
+      ),
+      available,
+    ]);
+    const present = new Set<unknown>(values);
+    const statuses = allowedStatuses.filter((value) =>
+      present.has(statusValue(value)),
+    );
     const canDispatch = permitted(user.role, "operations");
-    const [openQuotes] = canDispatch
+    const summary = canDispatch && params.get("summary") !== "0";
+    const [openQuotes] = summary
       ? await Quote.aggregate<{ count: number; totalMinor: number }>([
           {
             $match: {
@@ -162,7 +134,7 @@ export async function GET(req: Request) {
           },
         ])
       : [];
-    const counts = canDispatch
+    const counts = summary
       ? {
           quotes: openQuotes?.count ?? 0,
           openQuoteTotalMinor: openQuotes?.totalMinor ?? 0,
@@ -199,7 +171,16 @@ export async function GET(req: Request) {
           }),
         }
       : {};
-    return ok({ rows, counts, canDispatch, statuses });
+    return ok({
+      rows,
+      page,
+      count,
+      breakdown,
+      counts,
+      canDispatch,
+      statuses,
+      selectedStatus,
+    });
   } catch (error) {
     return errorResponse(error);
   }

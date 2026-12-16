@@ -1,10 +1,14 @@
 "use client";
+import { AdminTableSummary } from "./admin-table-summary";
+import { RefreshCw } from "lucide-react";
+import { AdminPage } from "./admin-page";
+import { AdminStatus } from "./admin-status";
+import { AdminPagination } from "./admin-pagination";
 import { CheckPayment } from "./check-payment";
 import { useEffect, useState, useRef, useCallback } from "react";
 import Link from "next/link";
-import { quoteActions } from "@/lib/operations/quote-actions";
 import { Select } from "./select";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { api, localDate } from "@/lib/operations/client";
 import { gbp } from "@/lib/utils";
 import {
@@ -76,7 +80,6 @@ function statusLabel(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ");
 }
 function QueueTable({
-  onFilter,
   refresh,
   rows,
   quotes,
@@ -84,7 +87,6 @@ function QueueTable({
   loading,
   error,
 }: {
-  onFilter: (status: string) => void;
   refresh: () => void;
   rows: Row[];
   quotes: boolean;
@@ -92,7 +94,6 @@ function QueueTable({
   loading: boolean;
   error: string;
 }) {
-  const router = useRouter();
   const headers = [
     "Reference",
     "Status",
@@ -150,41 +151,6 @@ function QueueTable({
                 !row.assignmentId &&
                 !row.refundsMinor &&
                 !row.chargebackMinor;
-              const actions = quotes
-                ? canDispatch &&
-                  ["new", "reviewing", "awaiting_customer"].includes(
-                    row.status ?? "",
-                  )
-                  ? quoteActions.map(({ value, label }) => ({
-                      value: `${href}?action=${value}`,
-                      label,
-                    }))
-                  : [{ value: href, label: "View quotation" }]
-                : [
-                    ...(canDispatch && (canAssign || row.assignmentId)
-                      ? [
-                          {
-                            value: href + "?tab=dispatch",
-                            label: canAssign
-                              ? "Assign driver"
-                              : "View dispatch",
-                          },
-                        ]
-                      : []),
-                    ...(row.status === "evidence_submitted"
-                      ? [
-                          {
-                            value: href + "?tab=evidence",
-                            label: "Review evidence",
-                          },
-                        ]
-                      : []),
-                    { value: href + "?tab=payments", label: "Review payment" },
-                    {
-                      value: href + "?tab=history",
-                      label: "View status history",
-                    },
-                  ];
               const photos = !!row.photos?.length && (
                 <div className="flex gap-1">
                   {row.photos.slice(0, 3).map((photo, index) => (
@@ -216,29 +182,7 @@ function QueueTable({
                     {!quotes && photos}
                   </th>
                   <td>
-                    {row.status ? (
-                      <Select
-                        variant="plain"
-                        className="queue-status"
-                        aria-label={`Status options for ${reference}: ${statusLabel(row.status)}`}
-                        selectedLabel={statusLabel(row.status)}
-                        value=""
-                        options={[
-                          ...actions,
-                          {
-                            value: "filter",
-                            label: `Show only ${statusLabel(row.status).toLowerCase()}`,
-                          },
-                        ]}
-                        onValueChange={(value) =>
-                          value === "filter"
-                            ? onFilter(row.status!)
-                            : router.push(value)
-                        }
-                      />
-                    ) : (
-                      "—"
-                    )}
+                    <AdminStatus status={row.status} />
                   </td>
                   <td>
                     {customer?.name || "—"}
@@ -259,11 +203,10 @@ function QueueTable({
                     {date ? localDate(date) : quotes ? "—" : "Unscheduled"}
                   </td>
                   <td className="capitalize">
-                    {quotes
-                      ? photos || "—"
-                      : (row.paymentStatus?.replaceAll("_", " ") ?? "—")}
-                    {!quotes && row.paymentStatus === "pending" && (
-                      <CheckPayment bookingId={row._id} onChecked={refresh} />
+                    {quotes ? (
+                      photos || "—"
+                    ) : (
+                      <AdminStatus status={row.paymentStatus} />
                     )}
                   </td>
                   <td>{total == null ? "—" : gbp(total)}</td>
@@ -275,6 +218,9 @@ function QueueTable({
                       <Link className="block" href={`${href}?tab=dispatch`}>
                         Assign driver
                       </Link>
+                    )}
+                    {!quotes && row.paymentStatus === "pending" && (
+                      <CheckPayment bookingId={row._id} onChecked={refresh} />
                     )}
                   </td>
                 </tr>
@@ -304,28 +250,56 @@ export function OperationsDashboard({
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const isQueue = view === "jobs" || view === "quotes";
-  const filters = useRef({ q: "", status: initialStatus });
+  const [page, setPage] = useState(1);
+  const [count, setCount] = useState(0);
+  const filters = useRef({ q: "", status: initialStatus, page: "1" });
+  const searchLabel = isQueue
+    ? "Reference, name, email, phone or postcode"
+    : view === "drivers"
+      ? "Name, phone, town or postcode"
+      : "Search " + view;
+  const [breakdown, setBreakdown] = useState<Record<string, number> | null>(
+    null,
+  );
   const sequence = useRef(0);
+  const summaryLoaded = useRef(false);
   const load = useCallback(
     async (background = false) => {
       const request = ++sequence.current;
+      setRefreshing(background);
       if (!background) {
         setLoading(true);
         setError("");
       }
       try {
-        const params = new URLSearchParams({ view, ...filters.current });
+        const params = new URLSearchParams({
+          view,
+          summary:
+            showSummary && (background || !summaryLoaded.current) ? "1" : "0",
+          ...filters.current,
+        });
         const data = await api<{
           rows: Row[];
+          count: number;
+          breakdown: Record<string, number>;
           statuses: string[];
+          selectedStatus: string;
           counts: Record<string, number>;
           canDispatch: boolean;
         }>(`/api/operations?${params}`);
         if (request !== sequence.current) return;
         setRows(data.rows);
+        setCount(data.count);
+        setBreakdown(data.breakdown);
         setStatuses(data.statuses);
-        setCounts(data.counts);
+        setStatus(data.selectedStatus);
+        filters.current.status = data.selectedStatus;
+        if (params.get("summary") === "1") {
+          summaryLoaded.current = true;
+          setCounts(data.counts);
+        }
         setCanDispatch(data.canDispatch);
         setError("");
       } catch (failure) {
@@ -334,24 +308,29 @@ export function OperationsDashboard({
             failure instanceof Error ? failure.message : "Unable to load",
           );
       } finally {
-        if (request === sequence.current) setLoading(false);
+        if (request === sequence.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [view],
+    [view, showSummary],
   );
-  function applyStatus(value: string) {
+  function applyFilters(value: string, target = 1, search = filters.current.q) {
     setStatus(value);
-    filters.current = { q, status: value };
+    setPage(target);
+    filters.current = { q: search, status: value, page: String(target) };
     setRows([]);
     void load();
   }
   useEffect(() => {
     setStatus(initialStatus);
-    filters.current.status = initialStatus;
+    setPage(1);
+    filters.current = { ...filters.current, status: initialStatus, page: "1" };
     void load();
   }, [load, initialStatus]);
   useEffect(() => {
-    if (!isQueue || loading) return;
+    if (showSummary || !isQueue || loading) return;
     const refresh = () => {
       if (!document.hidden) void load(true);
     };
@@ -361,16 +340,19 @@ export function OperationsDashboard({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [isQueue, load, loading]);
-  return (
+  }, [isQueue, load, loading, showSummary]);
+  const dashboard = (
     <div className="platform-stack">
+      {!showSummary && breakdown && (
+        <AdminTableSummary view={view} count={count} breakdown={breakdown} />
+      )}
       {showSummary && (loading || !!Object.keys(counts).length) && (
         <nav
           className="admin-overview-metrics"
           aria-label="Collection operations summary"
         >
           {overviewMetrics.map(({ key, label, href }) =>
-            loading ? (
+            loading && !summaryLoaded.current ? (
               <div key={key}>
                 <SkeletonBlock className="skeleton-line-long" />
               </div>
@@ -398,24 +380,16 @@ export function OperationsDashboard({
         }
         onSubmit={(event) => {
           event.preventDefault();
-          applyStatus(status);
+          applyFilters(status, 1, q.trim());
         }}
       >
         <input
           className="input"
-          aria-label={
-            view === "drivers"
-              ? "Name, phone, town or postcode"
-              : view === "quotes"
-                ? "Search reference"
-                : "Search reference, email or postcode"
-          }
+          type="search"
+          maxLength={100}
+          aria-label={searchLabel}
           placeholder={
-            view === "drivers"
-              ? "Name, phone, town or postcode"
-              : view === "quotes"
-                ? "Search reference"
-                : "Search reference, email or postcode"
+            isQueue ? "Reference, customer or postcode" : searchLabel
           }
           value={q}
           onChange={(event) => setQ(event.target.value)}
@@ -431,10 +405,23 @@ export function OperationsDashboard({
               })),
             ]}
             value={status}
-            onValueChange={applyStatus}
+            selectedLabel={status ? statusLabel(status) : undefined}
+            onValueChange={(value) => applyFilters(value)}
           />
         )}
-        <button className="btn btn-primary">Search / refresh</button>
+        <button className="btn btn-primary">Search</button>
+        {filters.current.q && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => {
+              setQ("");
+              applyFilters(status, 1, "");
+            }}
+          >
+            Clear
+          </button>
+        )}
       </form>
       {error && (
         <p className="field-error" role="alert">
@@ -478,7 +465,9 @@ export function OperationsDashboard({
                           .join(" · ")}
                       </small>
                     </th>
-                    <td>{statusLabel(row.status ?? "draft")}</td>
+                    <td>
+                      <AdminStatus status={row.status ?? "draft"} />
+                    </td>
                     <td>
                       {row.submittedAt
                         ? localDate(row.submittedAt)
@@ -509,7 +498,6 @@ export function OperationsDashboard({
         </div>
       ) : isQueue ? (
         <QueueTable
-          onFilter={applyStatus}
           refresh={() => void load(true)}
           rows={rows}
           quotes={view === "quotes"}
@@ -551,9 +539,11 @@ export function OperationsDashboard({
                           row._id.slice(-8))
                         )}
                       </h2>
-                      <span className="platform-badge">
-                        {row.status ?? (row.active ? "approved" : "pending")}
-                      </span>
+                      <AdminStatus
+                        status={
+                          row.status ?? (row.active ? "active" : "inactive")
+                        }
+                      />
                     </div>
                     {!!row.photos?.length && (
                       <div className="platform-photos">
@@ -626,10 +616,37 @@ export function OperationsDashboard({
           </div>
         </>
       )}
-      <p className="muted">
-        Queues show the first 100 matching records. Search or filter to narrow
-        the list.
-      </p>
+      <AdminPagination
+        count={count}
+        page={page}
+        loading={loading}
+        onPageChange={(p) => applyFilters(status, p)}
+      />
     </div>
+  );
+  if (!showSummary) return dashboard;
+  return (
+    <AdminPage
+      title="Operations overview"
+      action={
+        <button
+          type="button"
+          className="overview-refresh"
+          aria-label="Refresh overview"
+          title="Refresh overview"
+          aria-busy={refreshing}
+          disabled={loading || refreshing}
+          onClick={() => void load(true)}
+        >
+          <RefreshCw
+            aria-hidden="true"
+            size={19}
+            className={refreshing ? "motion-safe:animate-spin" : undefined}
+          />
+        </button>
+      }
+    >
+      {dashboard}
+    </AdminPage>
   );
 }

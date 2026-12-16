@@ -1,4 +1,5 @@
 "use client";
+import { RecordHeader, RecordFacts, contactLink } from "./admin-detail";
 import {
   ValidatedInput,
   ValidatedTextarea,
@@ -61,49 +62,61 @@ export function QuoteReview({ id, action }: { id: string; action?: string }) {
   }, [id]);
   if (!quote) return <p role="status">{error || "Loading quotation…"}</p>;
   return (
-    <div className="platform-stack">
-      <section className="platform-card">
-        <div className="platform-card-heading">
-          <h2>{quote.reference}</h2>
-          <span className="platform-badge">{quote.status}</span>
-        </div>
-        <p>
-          {quote.customer?.name} ·{" "}
-          <a href={`mailto:${quote.customer?.email}`}>
-            {quote.customer?.email}
-          </a>{" "}
-          · <a href={`tel:${quote.customer?.phone}`}>{quote.customer?.phone}</a>
-        </p>
-        <p>
-          {[quote.address?.line1, quote.address?.city, quote.address?.postcode]
-            .filter(Boolean)
-            .join(", ")}
-        </p>
-        <p>{quote.details?.notes}</p>
-        <p>
-          Timing: {quote.details?.timing?.replaceAll("-", " ")} · Property:{" "}
-          {quote.details?.collectionDetails?.propertyType} · Floor:{" "}
-          {quote.details?.collectionDetails?.floor}
-        </p>
-        <p>Parking: {quote.details?.collectionDetails?.parking}</p>
-        <p>
-          Current price:{" "}
-          {quote.totalMinor !== undefined
-            ? gbp(quote.totalMinor)
-            : "Not yet quoted"}{" "}
-          · Expiry: {localDate(quote.validUntil)}
-        </p>
+    <div className="platform-stack admin-detail">
+      <RecordHeader
+        kind="quote"
+        title={quote.reference}
+        status={quote.status}
+        items={[
+          ["Customer", quote.customer?.name],
+          [
+            "Current price",
+            quote.totalMinor === undefined
+              ? "Not yet quoted"
+              : gbp(quote.totalMinor),
+          ],
+          [
+            "Valid until",
+            quote.validUntil ? localDate(quote.validUntil) : "No expiry set",
+          ],
+        ]}
+      >
         {quote.bookingId && (
           <Link
             className="btn btn-outline mt-4"
-            href={`/admin/jobs/${quote.bookingId}`}
+            href={"/admin/jobs/" + quote.bookingId}
           >
             Open linked collection
           </Link>
         )}
+      </RecordHeader>
+      <section className="platform-card">
+        <h2>Collection details</h2>
+        <RecordFacts
+          hideEmpty
+          items={[
+            ["Email", contactLink(quote.customer?.email, "mailto")],
+            ["Phone", contactLink(quote.customer?.phone, "tel")],
+            [
+              "Address",
+              [
+                quote.address?.line1,
+                quote.address?.city,
+                quote.address?.postcode,
+              ]
+                .filter(Boolean)
+                .join(", "),
+            ],
+            ["Timing", quote.details?.timing?.replaceAll("-", " ")],
+            ["Property", quote.details?.collectionDetails?.propertyType],
+            ["Floor", quote.details?.collectionDetails?.floor],
+            ["Parking", quote.details?.collectionDetails?.parking],
+            ["Customer notes", quote.details?.notes],
+          ]}
+        />
       </section>
       <section className="platform-card">
-        <h2>Customer originals</h2>
+        <h2>Customer photos</h2>
         <div className="platform-photos">
           {quote.photos.map((photo) => (
             <a

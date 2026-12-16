@@ -156,7 +156,7 @@ async function main() {
       longCarry:true,stairs:false,contact:pendingBooking.contact,address:pendingBooking.address,
       price:{totalMinor:5300},checkoutExpiresAt:new Date(0),createdAt:new Date(Date.now()-86400_000),
     });
-    await Quote.create({
+    const photoQuote = await Quote.create({
       reference: "UI-TEST-QUOTE",
       customer: { name: customer.name, email: customer.email },
       photos: [{ secureUrl: uploadedImage }],
@@ -290,6 +290,11 @@ async function main() {
       { path: "/driver/apply", role: "driver", userId: String(driver._id) },
       { path: "/driver", role: "driver", userId: String(driver._id) },
       {
+        path: `/admin/quotes/${photoQuote._id}`,
+        role: "superadmin",
+        userId: String(owner._id),
+      },
+      {
         path: `/admin/jobs/${booking._id}`,
         role: "superadmin",
         userId: String(owner._id),
@@ -311,7 +316,7 @@ async function main() {
       for (const scenario of scenarios.filter(
         (item) =>
           !process.env.UI_ONLY ||
-          process.env.UI_ONLY.split(",").includes(item.path) || (item.path.startsWith("/admin/drivers/") && process.env.UI_ONLY.split(",").includes("/admin/drivers")),
+          process.env.UI_ONLY.split(",").includes(item.path) || (item.path.startsWith("/admin/") && process.env.UI_ONLY.split(",").includes(item.path.split("/").slice(0,3).join("/"))),
       )) {
         const context = await browser.newContext({
           viewport: { width, height: 900 },
@@ -520,6 +525,23 @@ async function main() {
           const filter=page.getByRole("combobox",{name:"Filter by status"});
           if((await filter.boundingBox())!.width<120)throw Error("Driver status filter is clipped");
         }
+        const backTargets:Record<string,string>={
+          "/driver/apply":scenario.userId?"/driver":"/work-with-us",
+          "/account/profile":"/account","/account/documents":"/account","/account/bookings":"/account",
+          "/book/photo-quote":"/book","/book/load":"/book","/book/items":"/book",
+          "/forgot-password":"/login","/portal/sites":"/portal",
+          [`/admin/drivers/${submittedApplication._id}`]:"/admin/drivers",
+          [`/account/bookings/${booking._id}`]:"/account/bookings",
+        };
+        if(backTargets[scenario.path]){
+          const back=page.locator("a.page-back");
+          await back.waitFor();
+          const bounds=await back.boundingBox();
+          if(await back.getAttribute("href")!==backTargets[scenario.path]||!bounds||bounds.height<44||bounds.x<0||bounds.x+bounds.width>width+1)
+            throw Error("Invalid return link on "+scenario.path+" "+JSON.stringify({bounds,href:await back.getAttribute("href"),width}));
+          if(scenario.path==="/book/photo-quote" && bounds.y>(await page.locator("h1").first().boundingBox())!.y)
+            throw Error("Quote back link below title");
+        }
         if (scenario.path.startsWith("/admin/drivers/")) {
           await page.getByText("Before approval",{exact:true}).waitFor();
           await page.getByRole("combobox",{name:"Decision"}).click();
@@ -552,6 +574,9 @@ async function main() {
             await page.getByRole("navigation",{name:"Driver workspace"}).getByRole("button",{name,exact:true}).click();
             if(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1))throw Error("Driver tab overflows: "+name);
           }
+          await page.getByRole("button",{name:"Profile",exact:true}).click();
+          await page.getByRole("button",{name:"Back to driver home"}).click();
+          await page.getByRole("heading",{name:"Next collection"}).waitFor();
           if(await page.locator("footer").count())throw Error("Public footer in driver app");
           if(width===1440){
             const future=new Date(Date.now()+365*86400000);
@@ -865,7 +890,19 @@ async function main() {
           }
         }
         if (scenario.path.startsWith("/admin")) {
-          await page.locator(".admin-workspace").waitFor();
+          await page.locator(".admin-workspace").waitFor().catch(() => {
+            throw Error("Admin layout failed at " + scenario.path + " " + width + "px " + errors.join(", "));
+          });
+          if (/^\/admin\/(jobs|quotes|drivers)\//.test(scenario.path)){
+            await page.locator(".record-header .admin-status").first().waitFor();
+            await page.locator(".record-facts").first().waitFor();
+          }
+          if (tablePage || ["/admin/jobs","/admin/quotes","/admin/drivers","/admin/notifications"].includes(scenario.path)) {
+            const summary = page.locator(".admin-table-summary").first();
+            await summary.waitFor();
+            const bounds = await summary.boundingBox();
+            if (!bounds || bounds.x<0 || bounds.x+bounds.width>width+1) throw Error("Summary overflows at "+scenario.path);
+          }
           if (scenario.path === "/admin/notifications") {
             const queue = page.getByRole("table", {name: "Outgoing email"});
             await queue.getByText("password reset").first().waitFor();
@@ -873,25 +910,83 @@ async function main() {
               throw Error("The notification queue exposed private email data");
           }
           if (scenario.path === "/admin/pricing") {
+            const prices = page.locator('.data-table[aria-busy="false"] tbody tr');
+            await prices.nth(9).waitFor();
+            if (await prices.count() !== 10) throw Error("Expected ten prices on page one");
+            await page.getByRole("button",{name:"Next", exact:true}).click();
+            await page.getByText(/^Page 2 of /).waitFor();
+            await prices.first().waitFor();
+            const search = page.getByRole("searchbox",{name:"Search Load prices and handling extras"});
+            await search.fill("Rubbish clearance");
+            await page.waitForTimeout(500);
+            await page.getByText(/^Page 2 of /).waitFor();
+            await search.press("Enter");
+            await page.getByText("Page 1 of 1",{exact:true}).waitFor();
+            if ((await page.locator(".admin-table-summary dd").first().innerText())!=="5") throw Error("Search did not update the summary");
             for (const key of ["small", "medium", "large", "xl"]) {
               const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: key, exact: true }) });
               await row.getByText("Rubbish clearance", { exact: true }).waitFor();
             }
+            await page.getByRole("button",{name:"Clear",exact:true}).click();
+            await prices.nth(9).waitFor();
           }
           if (queuePage) {
             const queue = page.locator('.queue-table[aria-busy="false"]');
             await queue.getByRole("columnheader", { name: "Customer" }).waitFor();
             await queue.getByRole("rowheader").first().waitFor();
+            if(scenario.path !== "/admin/quotes"){
+              const search = page.getByRole("searchbox");
+              await search.fill("ui-pending");
+              await page.waitForTimeout(500);
+              if (!await queue.getByText("UI-TEST-JOB",{exact:true}).isVisible())
+                throw Error("Typing alone must not change the results");
+              await page.getByRole("button",{name:"Search",exact:true}).click();
+              await page.getByText("1 record", {exact:true}).waitFor();
+              await queue.getByText("UI-PENDING", {exact:true}).waitFor();
+              await page.getByRole("button",{name:"Clear",exact:true}).click();
+              await queue.getByText("UI-TEST-JOB", {exact:true}).waitFor();
+            }
             const filter = page.getByRole("combobox", {name:"Filter by status"});
             await filter.click();
-            await page.getByRole("option", {name:"Expired", exact:true}).click();
-            await queue.getByText("No records match this queue.").waitFor();
+            const quoteTable = scenario.path === "/admin/quotes";
+            const expectedOptions = quoteTable ? ["All statuses","Awaiting customer"] : ["All statuses","Pending payment","Confirmed"];
+            await page.getByRole("option").first().waitFor();
+            const options = await page.getByRole("option").allTextContents();
+            if (options.join("|") !== expectedOptions.join("|")) throw Error("Incorrect status options for "+scenario.path+": "+options);
+            await page.getByRole("option", {name:quoteTable?"Awaiting customer":"Confirmed", exact:true}).click();
+            await page.getByText("1 record", {exact:true}).waitFor();
+            await queue.getByText(quoteTable?"UI-TEST-QUOTE":"UI-TEST-JOB",{exact:true}).waitFor();
             await filter.click();
             await page.getByRole("option", {name:"All statuses",exact:true}).click();
-            const status = queue.getByRole("combobox", {name:/Status options for UI-TEST-/}).first();
-            await status.click();
-            await page.getByRole("option", {name:/Show only/}).waitFor();
-            await page.keyboard.press("Escape");
+            const statuses = queue.locator("tbody tr > td:nth-child(2)");
+            await statuses.first().locator(".platform-badge").waitFor();
+            if (await statuses.locator(".admin-status").evaluateAll(nodes=>nodes.some(node=>
+              getComputedStyle(node,"::before").content!=="none" || getComputedStyle(node).whiteSpace!=="nowrap"
+            ))) throw Error("Table status should be dot-free and on one line");
+            if(scenario.path==="/admin"){
+              const refresh=page.getByRole("button",{name:"Refresh overview"});
+              await refresh.waitFor();
+              let calls=0;
+              page.on("request",request=>{if(request.url().includes("/api/operations?"))calls++});
+              await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+              await page.waitForTimeout(300);
+              if(calls) throw Error("Overview reloaded on tab visibility change");
+              const updated=page.waitForResponse(response=>response.url().includes("/api/operations?")&&new URL(response.url()).searchParams.get("summary")==="1");
+              await refresh.click();
+              await updated;
+              await page.locator('.overview-refresh[aria-busy="false"]').waitFor();
+              if(calls!==1) throw Error("Expected a single overview refresh");
+            }
+            if (await statuses.locator('a, button, input, select, [role="combobox"], [tabindex], [contenteditable]').count())
+              throw Error("Admin status cells must be read-only");
+            if (scenario.path !== "/admin/quotes") {
+              const colours = await statuses.locator(".admin-status").evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).backgroundColor));
+              if(new Set(colours).size<2) throw Error("Pending and confirmed jobs need different colours");
+            }
+            const before = page.url();
+            await statuses.first().click();
+            if (page.url() !== before || await page.getByRole("listbox").count())
+              throw Error("Clicking a status must do nothing");
             await page.locator(".table-wrap").first().evaluate(el => el.scrollLeft = 0);
           }
           if (scenario.path === "/admin") {
@@ -1440,7 +1535,8 @@ async function main() {
             .getByText("Evidence submitted", {exact:true}).waitFor();
         }
         if (width === 1440 && scenario.path === "/admin/quotes") {
-          await page.getByRole("combobox", {name:/Status options for UI-TEST-QUOTE/}).click();
+          await page.getByRole("link", {name:"Open UI-TEST-QUOTE"}).click();
+          await page.locator("#quote-action").getByRole("combobox").click();
           await page.getByRole("option", {name:"Decline request"}).click();
           await page.locator("#quote-action").getByRole("combobox").getByText("Decline request").waitFor();
         }
@@ -1462,8 +1558,7 @@ async function main() {
           });
           await check.click();
           await page.getByRole("cell", { name: /^paid$/i }).waitFor();
-          await page.getByRole("combobox", {name:/Status options for UI-TEST-JOB/}).click();
-          await page.getByRole("option", {name:"Assign driver", exact:true}).click();
+          await page.getByRole("link", {name:"Assign driver", exact:true}).click();
           await page.waitForURL(`${origin}/admin/jobs/${booking._id}?tab=dispatch`);
           await page.getByRole("tab", { name: "Assign driver", selected: true }).waitFor();
           await page.getByRole("button", { name: "Send driver offer" }).waitFor();

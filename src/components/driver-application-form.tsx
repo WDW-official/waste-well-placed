@@ -1,4 +1,5 @@
 "use client";
+import { ArrowLeft } from "lucide-react";
 import { driverFieldError } from "@/lib/operations/driver-field-error";
 import {
   RequiredChoice,
@@ -677,7 +678,12 @@ export function DriverApplicationForm({
               {label}
             </RequiredCheck>
           ))}
-          <Link href="/privacy" className="underline">
+          <Link
+            href="/privacy"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
             Read privacy information
           </Link>
           <p className="muted">
@@ -703,7 +709,7 @@ export function DriverApplicationForm({
               setStep(step - 1);
             }}
           >
-            Previous
+            <ArrowLeft size={18} aria-hidden /> Previous
           </button>
         )}
         <button

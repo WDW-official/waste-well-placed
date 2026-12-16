@@ -40,6 +40,7 @@ export default async function ServicePage({
   return (
     <>
       <PageTitle
+        back={{ href: "/services", label: "All services" }}
         eyebrow="Our services"
         title={service.title}
         desc={`${service.subtitle}. Tell us what needs collecting and we'll guide you to the right option.`}

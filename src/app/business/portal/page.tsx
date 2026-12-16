@@ -8,6 +8,7 @@ export default function Portal() {
   return (
     <>
       <PageTitle
+        back={{ href: "/business", label: "Business" }}
         title="Business collection portal"
         desc="Manage linked sites, collection history and records from one workspace."
       />

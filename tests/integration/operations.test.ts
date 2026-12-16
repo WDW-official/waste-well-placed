@@ -1084,13 +1084,57 @@ describe("Admin submissions and payment refresh", () => {
     expect(result.status).toBe(200);
     return (await result.json()).rows;
   }
-  it("offers every job status and filters records by the chosen status", async () => {
+  it("offers only statuses used by matching jobs before filtering by the chosen status", async () => {
     await Booking.create({reference:"UNPAID", userId:actor.id, status:"pending_payment"});
     const result = await operationsQueue(new Request("https://example.test/api/operations?view=jobs&status=pending_payment"));
     const {statuses, rows} = await result.json();
-    expect(statuses).toEqual(expect.arrayContaining(["confirmed","pending_payment","evidence_submitted","expired","payment_review"]));
+    expect(statuses).toEqual(["pending_payment","confirmed"]);
+    const scoped = await operationsQueue(new Request("https://example.test/api/operations?view=jobs&q=UNPAID&status=reviewing"));
+    expect(await scoped.json()).toMatchObject({statuses:["pending_payment"],selectedStatus:"",count:1});
     expect(rows.map((row: {reference:string}) => row.reference)).toEqual(["UNPAID"]);
   });
+  it("searches every page before applying a stable ten-row limit", async () => {
+    await Quote.insertMany(Array.from({length: 105}, (_, i) => ({
+      reference: "PAGE-" + i,
+      customer: { name: i ? "Customer" : "A. Smith", phone: "07700 900123" },
+      address: { postcode: "SW1A 1AA" },
+      status: "new",
+      createdAt: new Date(1700000000000 + i),
+    })));
+    const list = async (query: string) => {
+      const response = await operationsQueue(new Request("https://example.test/api/operations?view=quotes&summary=0&" + query));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const first = await list("q=page-&status=new");
+    expect(first.count).toBe(105);
+    expect(first.statuses).toEqual(["new"]);
+    expect(first.breakdown).toEqual({ new: 105 });
+    expect((await list("q=a.+SMITH")).breakdown).toEqual({ new: 1 });
+    expect(first.rows).toHaveLength(10);
+    expect(first.rows[0].reference).toBe("PAGE-104");
+    expect((await list("q=page-&page=2")).rows[0].reference).toBe("PAGE-94");
+    expect((await list("page=11")).rows).toHaveLength(5);
+    expect((await list("q=a.+SMITH")).rows[0].reference).toBe("PAGE-0");
+    expect((await list("q=a.+SMITH&status=expired")).count).toBe(0);
+    expect((await list("q=.%2A")).count).toBe(0);
+    expect((await list("q=sw1a1aa")).count).toBe(105);
+    expect((await list("q=14/11/2023")).count).toBe(105);
+    expect((await list("q=07700900123")).count).toBe(105);
+  });
+
+  it("matches displayed service labels across price pages", async () => {
+    const list = async (query: string) => {
+      const response = await adminCollections(new Request("https://example.test/api/admin/collections?name=tariffs&" + query));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect((await list("page=1")).rows).toHaveLength(10);
+    expect((await list("page=2")).rows.length).toBeGreaterThan(0);
+    expect((await list("q=RUBBISH+clearance")).count).toBe(5);
+    expect(await list("q=Handling+extras")).toMatchObject({count:3,breakdown:{true:3}});
+  });
+
   it("shows the newest submission first, even if collection is later", async () => {
     await Booking.create({
       reference: "OLD",

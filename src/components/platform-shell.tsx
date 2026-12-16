@@ -1,12 +1,15 @@
+import { BackLink, type BackDestination } from "@/components/back-link";
 import Link from "next/link";
 import Image from "next/image";
 export function PlatformShell({
   title,
+  back,
   subtitle,
   links = [],
   children,
 }: {
   title: string;
+  back?: BackDestination;
   subtitle?: string;
   links?: { name: string; href: string }[];
   children: React.ReactNode;
@@ -23,6 +26,7 @@ export function PlatformShell({
             height={1086}
           />
         </Link>
+        {back && <BackLink {...back} />}
       </div>
       <div className="platform-container">
         <div className="platform-heading">

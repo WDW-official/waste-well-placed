@@ -17,6 +17,7 @@ export default async function Area({
   return (
     <>
       <PageTitle
+        back={{ href: "/areas", label: "All areas" }}
         title={`Collections in ${slug.replaceAll("-", " ")}`}
         desc="Please check your exact postcode before booking; service coverage is confirmed by current operating zones."
       />

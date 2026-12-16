@@ -104,9 +104,11 @@ export function PasswordRecovery({ token }: { token?: string }) {
           {error}
         </p>
       )}
-      <Link href={token ? "/forgot-password" : "/login"} className="underline">
-        {token ? "Request another link" : "Back to sign in"}
-      </Link>
+      {token && (
+        <Link href="/forgot-password" className="underline">
+          Request another link
+        </Link>
+      )}
     </form>
   );
 }

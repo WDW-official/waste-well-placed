@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-link";
 import { PasswordRecovery } from "@/components/password-recovery";
 export const metadata = {
   title: "Reset your password",
@@ -12,6 +13,7 @@ export default async function Reset({
   const { token } = await searchParams;
   return (
     <div className="container section max-w-lg">
+      <BackLink href="/login" label="Sign in" />
       <PasswordRecovery token={token || undefined} />
     </div>
   );

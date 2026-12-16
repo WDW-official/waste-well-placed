@@ -99,17 +99,11 @@
   justify-content: space-between;
   margin: 28px 0 14px;
 }
-.account-section-heading a,
-.account-back {
+.account-section-heading a {
   font-size: 14px;
   font-weight: 700;
   min-height: 44px;
   color: #006145;
-}
-.account-back {
-  display: inline-flex;
-  align-items: center;
-  margin-bottom: 6px;
 }
 .customer-bookings,
 .account-empty,

@@ -1,5 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { AdminTableSummary } from "./admin-table-summary";
+import { AdminPagination } from "./admin-pagination";
+import { useRef, useCallback, useEffect, useState } from "react";
 import { AdminCreateRecord } from "./admin-create-record";
 import { Eye, Pencil } from "lucide-react";
 import {
@@ -34,53 +36,65 @@ export function AdminResource({
   const [editableFields, setEditableFields] = useState<string[]>([]);
   const [rows, setRows] = useState<Row[]>([]),
     [loading, setLoading] = useState(true),
-    [page, setPage] = useState(1),
+    [{ page, q }, setQuery] = useState({ page: 1, q: "" }),
     [count, setCount] = useState(0),
     [filter, setFilter] = useState("");
-  const load = useCallback(
-    async (p = page) => {
-      setLoading(true);
-      try {
-        const r = await fetch(`/api/admin/collections?name=${name}&page=${p}`, {
-          cache: "no-store",
-        });
-        const j = await r.json();
-        if (!r.ok) throw Error(j.error);
-        setRows(
-          name === "tariffs"
-            ? j.rows.map((row: Row) => {
-                if (isExtraTariff(row.key))
-                  return { ...row, service: "Handling extras" };
-                const load = getLoad(String(row.key));
-                const service = {
-                  "general-waste": "Rubbish clearance",
-                  "garden-waste": "Garden waste",
-                  "construction-waste": "Construction waste",
-                }[load?.service ?? ""];
-                return { ...row, service: service ?? "—" };
-              })
-            : j.rows,
-        );
-        setCanCreate(j.canCreate === true);
-        setEditableFields(j.editableFields ?? []);
-        setCount(j.count);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load data");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [name, page],
+  const [breakdown, setBreakdown] = useState<Record<string, number> | null>(
+    null,
   );
+  const sequence = useRef(0);
+  function search(value: string) {
+    setFilter(value);
+    setQuery({ page: 1, q: value.trim() });
+  }
+  const load = useCallback(async () => {
+    const request = ++sequence.current;
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ name, q, page: String(page) });
+      const r = await fetch(`/api/admin/collections?${params}`, {
+        cache: "no-store",
+      });
+      const j = await r.json();
+      if (request !== sequence.current) return;
+      if (!r.ok) throw Error(j.error);
+      setRows(
+        name === "tariffs"
+          ? j.rows.map((row: Row) => {
+              if (isExtraTariff(row.key))
+                return { ...row, service: "Handling extras" };
+              const load = getLoad(String(row.key));
+              const service = {
+                "general-waste": "Rubbish clearance",
+                "garden-waste": "Garden waste",
+                "construction-waste": "Construction waste",
+              }[load?.service ?? ""];
+              return { ...row, service: service ?? "—" };
+            })
+          : j.rows,
+      );
+      setCanCreate(j.canCreate === true);
+      setEditableFields(j.editableFields ?? []);
+      setCount(j.count);
+      setBreakdown(j.breakdown);
+    } catch (e) {
+      if (request !== sequence.current) return;
+      setRows([]);
+      setCount(0);
+      setBreakdown(null);
+      toast.error(e instanceof Error ? e.message : "Could not load data");
+    } finally {
+      if (request === sequence.current) setLoading(false);
+    }
+  }, [name, page, q]);
   useEffect(() => {
     void load();
   }, [load]);
-  const shown = rows.filter(
-    (r) =>
-      !filter || JSON.stringify(r).toLowerCase().includes(filter.toLowerCase()),
-  );
   return (
     <AdminPage title={title}>
+      {breakdown && (
+        <AdminTableSummary view={name} count={count} breakdown={breakdown} />
+      )}
       {editable && editableFields.includes("priceMinor") && (
         <p className="muted text-sm mb-5">
           Prices are in pounds (£). Select a price to change it, or use Edit.
@@ -89,10 +103,10 @@ export function AdminResource({
               className="ml-2 underline"
               type="button"
               onClick={() =>
-                setFilter(filter === "Handling extras" ? "" : "Handling extras")
+                search(q === "Handling extras" ? "" : "Handling extras")
               }
             >
-              {filter === "Handling extras"
+              {q === "Handling extras"
                 ? "Show all prices"
                 : "Show handling extras"}
             </button>
@@ -103,8 +117,9 @@ export function AdminResource({
         <AdminCreateRecord
           name={name}
           onCreated={async () => {
-            if (page === 1) await load(1);
-            else setPage(1);
+            setFilter("");
+            if (page === 1 && !q) await load();
+            else setQuery({ page: 1, q: "" });
           }}
         />
       ) : (
@@ -114,22 +129,33 @@ export function AdminResource({
           </div>
         )
       )}
-      <div className="flex items-center justify-between mb-5 gap-4">
+      <form
+        className="admin-resource-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          search(filter);
+        }}
+      >
         <input
           className="input max-w-md"
-          placeholder={`Filter this page of ${name}…`}
-          aria-label="Filter rows"
+          type="search"
+          maxLength={100}
+          placeholder={`Search all ${name}…`}
+          aria-label={`Search ${title}`}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
-        <span className="muted text-sm">
-          {loading ? (
-            <SkeletonBlock className="skeleton-line" />
-          ) : (
-            `${count} records`
-          )}
-        </span>
-      </div>
+        <button className="btn btn-primary">Search</button>
+        {q && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => search("")}
+          >
+            Clear
+          </button>
+        )}
+      </form>
       <div className="table-wrap">
         {loading && (
           <span className="sr-only" role="status">
@@ -152,7 +178,7 @@ export function AdminResource({
             {loading ? (
               <TableRowsSkeleton columns={fields.length + 1} />
             ) : (
-              shown.map((r) => (
+              rows.map((r) => (
                 <tr key={r._id}>
                   {fields.map((f) => (
                     <td
@@ -208,7 +234,7 @@ export function AdminResource({
                 </tr>
               ))
             )}
-            {!loading && !shown.length && (
+            {!loading && !rows.length && (
               <tr>
                 <td colSpan={fields.length + 1}>No results found</td>
               </tr>
@@ -216,23 +242,12 @@ export function AdminResource({
           </tbody>
         </table>
       </div>
-      <div className="flex gap-3 items-center mt-6">
-        <button
-          className="btn btn-outline"
-          disabled={loading || page === 1}
-          onClick={() => setPage((x) => Math.max(1, x - 1))}
-        >
-          Previous
-        </button>
-        <span>Page {page}</span>
-        <button
-          className="btn btn-outline"
-          disabled={loading || page * 20 >= count}
-          onClick={() => setPage((x) => x + 1)}
-        >
-          Next
-        </button>
-      </div>
+      <AdminPagination
+        count={count}
+        page={page}
+        loading={loading}
+        onPageChange={(page) => setQuery({ page, q })}
+      />
       {selection && (
         <AdminRecordModal
           key={selection.row._id}

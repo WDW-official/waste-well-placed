@@ -22,7 +22,9 @@ export async function generateMetadata({
   return publicMetadata(
     `/blog/${encodeURIComponent(slug)}`,
     post.title || "Waste Advice",
-    post.excerpt?.trim() || post.body?.trim().slice(0, 155) || publicPages["/blog"][1],
+    post.excerpt?.trim() ||
+      post.body?.trim().slice(0, 155) ||
+      publicPages["/blog"][1],
     { article: true, image: post.image ?? undefined },
   );
 }
@@ -36,7 +38,10 @@ export default async function Article({
   const post = await getPublishedPost(slug);
   return (
     <>
-      <PageTitle title={post.title ?? "Waste advice"} />
+      <PageTitle
+        back={{ href: "/blog", label: "Blog" }}
+        title={post.title ?? "Waste advice"}
+      />
       <article className="article section px-6 whitespace-pre-line">
         {post.body}
       </article>

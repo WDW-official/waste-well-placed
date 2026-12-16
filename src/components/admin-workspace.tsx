@@ -1,4 +1,5 @@
 "use client";
+import { BackLink } from "@/components/back-link";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -74,6 +75,12 @@ export function AdminWorkspace({
       : pathname === link.href || pathname.startsWith(`${link.href}/`),
   );
 
+  const parent =
+    current && current.href !== pathname
+      ? current
+      : pathname !== "/admin"
+        ? links.find((link) => link.href === "/admin")
+        : undefined;
   useEffect(() => {
     view.current?.scrollTo({ top: 0, left: 0, behavior: "instant" });
     dialog.current?.close();
@@ -194,12 +201,16 @@ export function AdminWorkspace({
           >
             <Menu size={23} />
           </button>
-          <div>
-            <span className="admin-toolbar-label">Waste Well Placed</span>
-            <span className="admin-toolbar-current">
-              {current?.name ?? "Administration"}
-            </span>
-          </div>
+          {parent ? (
+            <BackLink href={parent.href} label={parent.name} />
+          ) : (
+            <div>
+              <span className="admin-toolbar-label">Waste Well Placed</span>
+              <span className="admin-toolbar-current">
+                {current?.name ?? "Administration"}
+              </span>
+            </div>
+          )}
           <span className="admin-role">
             <ShieldCheck size={15} aria-hidden="true" />
             {role === "superadmin"

@@ -2,15 +2,17 @@ import Link from "next/link";
 import Image from "next/image";
 import { Check } from "lucide-react";
 import { AccountMenu } from "./account-menu";
-import { BookingBack } from "@/components/booking-back";
+import { BackLink, type BackDestination } from "./back-link";
 
 export function BookingShell({
   step,
+  previous,
   children,
   title,
   desc,
 }: {
-  step: number;
+  step: 0 | 1 | 2 | 3;
+  previous?: BackDestination;
   children: React.ReactNode;
   title: string;
   desc?: string;
@@ -22,12 +24,18 @@ export function BookingShell({
     "Review & pay",
   ];
   const back =
-    ["/book", "/book/load", "/book/details", "/book/schedule"][step] || "/book";
+    previous ??
+    [
+      { href: "/book", label: "Booking options" },
+      { href: "/book/load", label: "Load size" },
+      { href: "/book/details", label: "Collection details" },
+      { href: "/book/schedule", label: "Collection time" },
+    ][step];
   return (
     <div className="booking-page">
       <header className="booking-header">
         <div className="booking-header-inner">
-          <BookingBack fallback={back} />
+          <BackLink {...back} compact />
           <span>{steps[step] || "Photo quote"}</span>
           <div className="booking-identity">
             <Link

@@ -14,6 +14,7 @@ export default async function PortalBookings() {
     : [];
   return (
     <DashLayout
+      back={{ href: "/portal", label: "Portal overview" }}
       type="Business portal"
       title="Business bookings"
       links={[

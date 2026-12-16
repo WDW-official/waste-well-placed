@@ -3,6 +3,7 @@ import { DashLayout } from "@/components/dash-layout";
 export default async function Sites() {
   return (
     <DashLayout
+      back={{ href: "/portal", label: "Portal overview" }}
       type="Business portal"
       title="Collection sites"
       links={[

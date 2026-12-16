@@ -16,6 +16,7 @@ export default async function History() {
     .lean();
   return (
     <DashLayout
+      back={{ href: "/crew", label: "Current jobs" }}
       type="Collection crew"
       title="Completed collections"
       links={[

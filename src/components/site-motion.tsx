@@ -18,7 +18,7 @@ const revealSelector = [
   ".planet-panel",
   ".faq-layout > *",
   ".closing-panel",
-  ".quote-request-intro > *",
+  ".quote-request-intro > :not(.page-back)",
   ".quote-request-form",
   ".booking-page-title",
   ".load-categories",

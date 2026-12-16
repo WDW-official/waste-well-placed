@@ -1,5 +1,5 @@
 import { PageTitle } from "@/components/page-title";
-import Link from "next/link";
+import { BackLink } from "@/components/back-link";
 export default async function QuoteReceived({
   searchParams,
 }: {
@@ -16,9 +16,9 @@ export default async function QuoteReceived({
         <p className="card p-7">
           Your reference: <strong>{(ref || "").replace(/[^\w-]/g, "")}</strong>
         </p>
-        <Link className="btn btn-primary mt-5" href="/">
-          Back to homepage
-        </Link>
+        <div className="mt-5">
+          <BackLink href="/" label="Home" />
+        </div>
       </div>
     </>
   );

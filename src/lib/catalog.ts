@@ -95,38 +95,48 @@ export async function quotePrice(
 }
 export async function initialisePriceBook() {
   await connectDB();
-  await Tariff.bulkWrite(
-    [...defaultLoads, ...extraTariffs].map((load) => ({
-      updateOne: {
-        filter: { key: load.key },
-        update: {
-          $setOnInsert: {
-            key: load.key,
-            title: load.title,
-            priceMinor: load.base,
-            active: true,
-          },
-        },
-        upsert: true,
-      },
-    })),
+  const [tariffKeys, itemKeys] = await Promise.all([
+    Tariff.distinct("key"),
+    Catalog.distinct("key"),
+  ]);
+  const loads = [...defaultLoads, ...extraTariffs].filter(
+    (load) => !tariffKeys.includes(load.key),
   );
-  await Catalog.bulkWrite(
-    ITEMS.map((item) => ({
-      updateOne: {
-        filter: { key: item.key },
-        update: {
-          $setOnInsert: {
-            key: item.key,
-            title: item.title,
-            category: item.category,
-            priceMinor: item.price,
-            image: item.image,
-            active: true,
+  const items = ITEMS.filter((item) => !itemKeys.includes(item.key));
+  if (loads.length)
+    await Tariff.bulkWrite(
+      loads.map((load) => ({
+        updateOne: {
+          filter: { key: load.key },
+          update: {
+            $setOnInsert: {
+              key: load.key,
+              title: load.title,
+              priceMinor: load.base,
+              active: true,
+            },
           },
+          upsert: true,
         },
-        upsert: true,
-      },
-    })),
-  );
+      })),
+    );
+  if (items.length)
+    await Catalog.bulkWrite(
+      items.map((item) => ({
+        updateOne: {
+          filter: { key: item.key },
+          update: {
+            $setOnInsert: {
+              key: item.key,
+              title: item.title,
+              category: item.category,
+              priceMinor: item.price,
+              image: item.image,
+              active: true,
+            },
+          },
+          upsert: true,
+        },
+      })),
+    );
 }

@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-link";
 import { getSession } from "@/lib/auth";
 import { Booking, Payment, Slot } from "@/lib/models";
 import { connectDB } from "@/lib/db";
@@ -7,7 +8,6 @@ import { getLoad } from "@/lib/constants";
 import { gbp } from "@/lib/utils";
 import { ResumeBooking } from "@/components/resume-booking";
 import { CollectionCharges } from "@/components/collection-charges";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 export default async function ContinueBooking({
@@ -55,9 +55,10 @@ export default async function ContinueBooking({
   const rates = b.price?.surcharges;
   return (
     <>
-      <Link href={`/account/bookings/${id}`} className="account-back">
-        ← Booking {b.reference}
-      </Link>
+      <BackLink
+        href={`/account/bookings/${id}`}
+        label={`Booking ${b.reference}`}
+      />
       <h1>{expired ? "Use saved booking details" : "Review & pay"}</h1>
       <ResumeBooking
         bookingId={id}

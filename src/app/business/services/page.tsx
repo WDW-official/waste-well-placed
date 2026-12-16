@@ -7,7 +7,10 @@ export const metadata = pageMetadata("/business/services");
 export default function Services() {
   return (
     <>
-      <PageTitle title="Business waste services" />
+      <PageTitle
+        back={{ href: "/business", label: "Business" }}
+        title="Business waste services"
+      />
       <div className="container section">
         <p className="muted mb-5">
           Office clearances, furniture removal, site waste and other managed
