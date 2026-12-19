@@ -123,7 +123,9 @@ async function main() {
       passwordHash: "not-a-login",
       role: "driver",
     });
+    const previewIds=[new mongoose.Types.ObjectId(),new mongoose.Types.ObjectId(),new mongoose.Types.ObjectId()];
     const submittedApplication=await DriverApplication.create({
+      documents:["identity","licence","mot"].map((kind,i)=>({kind,assetId:previewIds[i]})),
       userId: submittedApplicant._id,
       legalName: "Applicant awaiting review",
       submittedAt:new Date(),status: "submitted",
@@ -546,6 +548,34 @@ async function main() {
             throw Error("Quote back link below title");
         }
         if (scenario.path.startsWith("/admin/drivers/")) {
+          const fixture=await context.newPage();
+          await fixture.setContent('<h1>Test licence</h1><div style="break-before:page"><h1>Second page</h1></div>');
+          const pdf=await fixture.pdf();
+          await fixture.close();
+          await page.route("**/api/assets/*", route=>{
+            const url=route.request().url();
+            if(url.endsWith(String(previewIds[0])))return route.fulfill({contentType:"image/png",body:uploadBytes});
+            if(url.endsWith(String(previewIds[1])))return route.fulfill({contentType:"application/pdf",headers:{"Content-Disposition":"attachment"},body:pdf});
+            return route.fulfill({status:403,json:{error:"File is private"}});
+          });
+          const preview=page.locator("dialog.driver-preview");
+          await page.getByRole("button",{name:"Preview Proof of identity"}).click();
+          await preview.locator("img").waitFor();
+          await preview.getByRole("button",{name:"Zoom in"}).click();
+          await preview.getByText("150%").waitFor();
+          await preview.getByRole("button",{name:"Next document"}).click();
+          await preview.locator("canvas:visible, [role=alert]").first().waitFor();
+          if(await preview.getByRole("alert").count())throw Error("PDF preview failed "+errors.join(" "));
+          await preview.getByRole("button",{name:"Next page"}).click();
+          await preview.locator('canvas[aria-label$="page 2"]:visible').waitFor();
+          if(await preview.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Document modal overflows");
+          await page.screenshot({path:resolve(output,width+"-driver-preview.png")});
+          await preview.getByRole("button",{name:"Next document"}).click();
+          await preview.getByRole("alert").waitFor();
+          await page.keyboard.press("Escape");
+          await preview.waitFor({state:"hidden"});
+          await page.getByRole("button",{name:"Preview Proof of identity"}).click();
+          await preview.getByRole("button",{name:"Close preview"}).click();
           await page.getByText("Before approval",{exact:true}).waitFor();
           if(!await OperationsPolicy.exists({key:"operations",approved:true})){
             const link=page.getByRole("link",{name:/Open operational policy/});

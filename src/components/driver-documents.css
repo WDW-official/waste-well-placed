@@ -1,0 +1,116 @@
+.driver-preview {
+  margin: auto;
+  width: min(850px, 96vw);
+  height: min(960px, 94dvh);
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 20px;
+  padding: 0;
+  background: white;
+  color: #113d32;
+  box-shadow: 0 20px 80px #001e1944;
+}
+.driver-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+.driver-preview::backdrop {
+  background: #061e19b8;
+  backdrop-filter: blur(3px);
+}
+.driver-preview :is(header, footer, .preview-tools, .preview-pages) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.driver-preview header {
+  padding: 12px 18px;
+  border-bottom: 1px solid #dae8e2;
+}
+.driver-preview small {
+  color: #507368;
+  font-size: 13px;
+}
+.driver-preview #driver-preview-title {
+  font-size: 18px;
+  margin: 2px 0 0;
+  line-height: 1.25;
+}
+.driver-preview :is(button, a) {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 11px;
+  color: #075644;
+  background: #eef7f2;
+  font-weight: 600;
+  font-size: 14px;
+}
+.driver-preview :is(button:enabled, a):hover {
+  background: #d8f3e6;
+}
+.driver-preview button:disabled {
+  opacity: 0.45;
+}
+.driver-preview .preview-tools {
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.preview-tools a {
+  margin-left: auto;
+}
+.preview-stage {
+  background: #e4ede9;
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+}
+.preview-sheet {
+  margin: auto;
+}
+.preview-sheet :is(img, canvas) {
+  width: 100%;
+  height: auto;
+  background: #fff;
+  box-shadow: 0 2px 8px #10382822;
+}
+.preview-stage p {
+  padding: 20px;
+  text-align: center;
+}
+.driver-preview .preview-pages {
+  justify-content: center;
+  gap: 15px;
+  font-size: 14px;
+}
+.driver-preview footer {
+  border-top: 1px solid #dae8e2;
+}
+.driver-preview footer button:last-child {
+  background: #075644;
+  color: white;
+}
+.driver-preview footer button:last-child:enabled:hover {
+  background: #087960;
+}
+@media (max-width: 600px) {
+  .driver-preview {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  .driver-preview .preview-tools {
+    padding-inline: 9px;
+  }
+}

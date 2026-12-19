@@ -4,6 +4,7 @@ import { ValidatedTextarea } from "@/components/validated-field";
 import { AdminSkeleton } from "./admin-skeleton";
 import { useEffect, useState } from "react";
 import { api, localDate } from "@/lib/operations/client";
+import { DriverDocuments } from "./driver-documents";
 import { CompanyVehicleForm } from "./company-vehicle-form";
 import {
   policyBlocker,
@@ -194,23 +195,7 @@ export function DriverReview({ id }: { id: string }) {
             ]}
           />
         </section>
-        <section className="platform-card">
-          <h2>Private application documents</h2>
-          {!app.documents.length && <p>No documents uploaded.</p>}
-          <div className="platform-document-grid">
-            {app.documents.map((document) => (
-              <a
-                className="platform-document"
-                key={document.assetId}
-                href={`/api/assets/${document.assetId}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {document.kind.replaceAll("_", " ")} ↗
-              </a>
-            ))}
-          </div>
-        </section>
+        <DriverDocuments documents={app.documents} />
       </div>
       {app.ownsVan === false &&
         [
